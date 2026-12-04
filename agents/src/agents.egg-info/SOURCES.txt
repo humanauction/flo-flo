@@ -11,6 +11,7 @@ src/agents.egg-info/requires.txt
 src/agents.egg-info/top_level.txt
 src/agents/tools/__init__.py
 src/agents/tools/database.py
+src/agents/tools/generator_quality.py
 src/agents/tools/scraper.py
 tests/test_generator_agent.py
 tests/test_scraper_agent.py

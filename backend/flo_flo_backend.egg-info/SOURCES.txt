@@ -6,9 +6,11 @@ app/main.py
 app/db/__init__.py
 app/db/database.py
 app/db/repositories/__init__.py
+app/db/repositories/generation_audit_repository.py
 app/db/repositories/headline_repository.py
 app/db/repositories/token_usage_repository.py
 app/models/__init__.py
+app/models/generation_audit.py
 app/models/headline.py
 app/models/token_usage.py
 app/routers/__init__.py
