@@ -2,6 +2,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import func
 from typing import Optional, List
 from app.models.headline import Headline
+from datetime import datetime, timezone
 
 
 class HeadlineRepository:
@@ -18,6 +19,7 @@ class HeadlineRepository:
     ) -> Headline:
         """Create a new headline"""
         headline = Headline(
+            id=int(datetime.now(tz=timezone.utc).timestamp() * 1000),
             text=text,
             is_real=is_real,
             source_url=source_url
@@ -91,3 +93,38 @@ class HeadlineRepository:
             .limit(safe_limit)
             .all()
         )
+
+    def get_headlines_missing_embeddings(
+        self,
+        limit: int = 100,
+    ) -> list[Headline]:
+        return (
+            self.db.query(Headline)
+            .filter(
+                Headline.embedding.is_(None)
+            )
+            .limit(limit)
+            .all()
+        )
+
+    def save_embedding(
+        self,
+        headline_id: int,
+        embedding: list[float],
+        model: str,
+    ) -> None:
+
+        row = self.get_by_id(headline_id)
+
+        if row is None:
+            raise ValueError(
+                f"Headline {headline_id} not found"
+            )
+
+        row.embedding = embedding
+        row.embedding_model = model
+        row.embedded_at = datetime.now(
+            timezone.utc
+        )
+
+        self.db.commit()
