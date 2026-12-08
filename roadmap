@@ -12,8 +12,8 @@ Hardware and software limitations made it prohibitively inefficient to implement
 
 ## Phase B - Finish RAG refactor
 
-- [ ] PostgreSQL setup
-- [ ] pgvector install
+- [x] PostgreSQL setup
+- [x] pgvector install
 - [ ] embedding service
 - [ ] backfill command
 - [ ] similarity retrieval
