@@ -130,6 +130,11 @@ tasks:
                 MAX_WAIT={{.MAX_WAIT}}
                 bash scripts/canary_admin_job.sh generate
 
+    rag-smoke:
+        desc: Verify OpenAI embeddings end-to-end
+        cmds:
+            - cd backend && python scripts/test_embedding.py
+
     rag-backfill:
         desc: Generate embeddings for rows missing embeddings
         cmds:
