@@ -1,6 +1,8 @@
 from sqlalchemy.orm import Session
 from app.db.repositories.headline_repository import HeadlineRepository
+from app.services.embedding_service import EmbeddingService
 from app.models.headline import Headline
+from app.config import settings
 from typing import Any, Dict, Optional
 
 
@@ -9,6 +11,7 @@ class HeadlineService:
 
     def __init__(self, db: Session):
         self.repo = HeadlineRepository(db)
+        self.embedding_service = EmbeddingService()
 
     def get_game_headline(self) -> Optional[Dict]:
         """Get a random headline for gameplay (hides answer)"""
@@ -57,11 +60,29 @@ class HeadlineService:
         if self.repo.exists(text):
             raise ValueError("Headline already exists")
 
-        return self.repo.create(
+        headline = self.repo.create(
             text=text,
             is_real=is_real,
             source_url=source_url
         )
+
+        try:
+            embedding = self.embedding_service.generate_embedding(
+                headline.text
+                )
+            self.repo.save_embedding(
+                headline_id=headline.id,
+                embedding=embedding,
+                model=settings.embedding_model
+            )
+        except Exception as e:
+            # Log the error but don't fail the headline creation
+            print(
+                f"Error generating embedding for headline "
+                f"{headline.id}: {e}"
+            )
+
+        return headline
 
     def get_recent_real_headline_context(
             self,

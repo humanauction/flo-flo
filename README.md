@@ -8,40 +8,59 @@ A true/false game where players guess whether a headline is a real Florida Man s
 
 ## Introduction
 
-This project combines web scraping, multi-agent AI behavior, and a Next.js frontend into a playable Florida Man or Fiction game.
+Florida Man or Fiction combines:
+
+Real headline scraping
+AI-generated fake headlines
+Agent-based content workflows
+Provenance and audit tracking
+Retrieval-Augmented Generation (RAG) infrastructure
+A Next.js frontend game experience
 
 Core loop:
 
-- Frontend presents a headline card.
-- Backend serves real and fake headlines.
-- Player guesses real vs fake.
-- Admin/agent workflows keep the headline pool fresh.
+1. A player is shown a headline.
+2. The player guesses whether it is real or fake.
+3. The backend reveals the answer.
+4. Agents continuously scrape and generate new headlines.
+5. Admin workflows manage ingestion, generation and diagnostics.
 
 ## Current Status Snapshot
 
-- Phase 1 and Phase 2 are complete.
-- Phase 3 is complete (3.1 through 3.6).
-- Phase 3.3 scraping improvements are implemented (multi-source adapters, retries, metrics, dedupe).
-- Phase 3.4 generation hardening is implemented (OpenAI-primary with deterministic fallback, quality filters).
-- Phase 3.5 admin control plane is implemented (job queueing, polling, status lifecycle).
-- Phase 3.6 context augmentation is implemented end-to-end:
-    - recent real-headline context injection into generation prompts
-    - deterministic context ranking/filtering/windowing with source diversity
-    - provenance JSON included in generator output
-    - parsed result_provenance returned in admin job status API
-    - result_audit_id linked in admin job status API
-    - provenance/audit persistence in DB (generation_audits)
-    - provenance shown in admin UI status panel
-- CI split is stable.
-- Offline tests run automatically.
-- External/OpenAI paths remain isolated to manual/scheduled integration workflow.
-- Phase 4 polish/production work is now the active stage.
+- Phase 1 (Foundation) complete.
+- Phase 2 (Agent Framework) complete.
+- Phase 3 (Agent Enhancement & Provenance) complete.
+- Phase 4 (RAG-V1) in progress.
+- PostgreSQL migration complete.
+- pgvector installed and operational.
+- RAG-V1 schema migration complete.
+- Generation audit persistence complete.
+- Token usage tracking complete.
+- Context augmentation (recent headline context) complete.
+- Backend test suite passing.
+- Agent test suite passing.
+
+## Current Focus
+
+RAG-V1 implementation:
+
+[x] PostgreSQL migration
+[x] pgvector extension
+[x] embedding schema
+[x] embedding configuration
+[x] embedding service
+[ ] embedding backfill
+[ ] vector similarity retrieval
+[ ] retrieval diagnostics
+[ ] budget enforcement
+[ ] semantic context replacement
 
 ## Tech Stack
 
 ### Frontend
 
-- Next.js 16 (App Router, TypeScript)
+- Next.js 16
+- TypeScript
 - Tailwind CSS
 - Jest
 
@@ -49,16 +68,18 @@ Core loop:
 
 - Python 3.13+
 - FastAPI
-- SQLAlchemy
+- SQLAlchemy 2.x
 - Alembic
-- SQLite for dev
-- PostgreSQL for production-ready RAG
+- PostgreSQL 18
+- pgvector
 
 ### Agents
 
 - AutoGen 0.4+
 - OpenAI GPT-4o-mini
-- Requests + BeautifulSoup for scraping
+- OpenAI text-embedding-3-small
+- Requests
+- BeautifulSoup
 
 ## Project Structure
 
@@ -95,17 +116,21 @@ flo-flo/
 │   │   │   ├── game.py
 │   │   │   └── admin.py
 │   │   └── services/
-│   │       └── headline_service.py
+|   |       ├── headline_service.py
+|   |       └── embedding_service.py
 │   ├── migrations/
 │   │   ├── env.py
 │   │   └── versions/
 │   │       ├── 18a6bfb4fa39_initial_schema.py
-│   │       └── 9f2b4a7d1c0e_add_generation_audits.py
+│   │       ├── 9f2b4a7d1c0e_add_generation_audits.py
+|   |       └── af06c5742fe2_add_rag_v1_headline_embeddings.py
 │   ├── tests/
 │   │   ├── conftest.py
 │   │   ├── test_db/
 │   │   ├── test_routers/
 │   │   └── test_services/
+│   │       ├── test_headline_service.py
+│   │       └── test_embedding_service.py
 │   ├── alembic.ini
 │   ├── requirements.txt
 │   └── seed_data.py

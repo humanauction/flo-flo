@@ -19,7 +19,6 @@ class HeadlineRepository:
     ) -> Headline:
         """Create a new headline"""
         headline = Headline(
-            id=int(datetime.now(tz=timezone.utc).timestamp() * 1000),
             text=text,
             is_real=is_real,
             source_url=source_url
@@ -27,6 +26,7 @@ class HeadlineRepository:
         self.db.add(headline)
         self.db.commit()
         self.db.refresh(headline)
+
         return headline
 
     def get_by_id(self, headline_id: int) -> Optional[Headline]:
@@ -105,6 +105,13 @@ class HeadlineRepository:
             )
             .limit(limit)
             .all()
+        )
+
+    def count_missing_embeddings(self) -> int:
+        return (
+            self.db.query(Headline)
+            .filter(Headline.embedding.is_(None))
+            .count()
         )
 
     def save_embedding(

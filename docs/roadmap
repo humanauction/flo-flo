@@ -1,28 +1,36 @@
 # RAG Roadmap
 
-## Reason
+## Phase 4: RAG-V1 (Current)
 
-Hardware and software limitations made it prohibitively inefficient to implement a robust RAG system. The current implementation was shelved, incomplete. There are several issues that need to be addressed to achieve genuine RAG functionality, split into distinct phases so i dont lose my mind.
+Goal: replace recency-based context selection with semantic retrieval.
 
-## Phase A - Repair
+### 4.1 Infrastructure
 
-- [x] Fix Headline model
-- [x] Make backend tests green
-- [x] Make agent tests green
+[x] PostgreSQL
+[x] pgvector
+[x] embedding schema
+[x] embedding configuration
 
-## Phase B - Finish RAG refactor
+### 4.2 Embeddings
 
-- [x] PostgreSQL setup
-- [x] pgvector install
-- [x] embedding service
-- [ ] backfill command
-- [ ] similarity retrieval
-- [ ] diversity filtering
-- [ ] retrieval provenance
+[x] embedding service
+[ ] embedding backfill tooling
+[ ] embedding refresh workflow
 
-## Phase C - Agentic RAG
+### 4.3 Retrieval
 
-- [ ] Replace recent-headline injection
-- [ ] Use similarity retrieval
-- [ ] Add diagnostics page
-- [ ] Add budget enforcement
+[ ] vector similarity search
+[ ] source diversity filtering
+[ ] retrieval diagnostics
+
+### 4.4 Generator Integration
+
+[ ] retrieval-driven context selection
+[ ] provenance enrichment
+[ ] retrieval effectiveness validation
+
+### 4.5 Operational Controls
+
+[ ] budget enforcement
+[ ] admin diagnostics
+[ ] retrieval metrics
