@@ -1,0 +1,148 @@
+version: "3"
+
+vars:
+    BASE_URL: '{{.BASE_URL | default "http://localhost:8000"}}'
+    COUNT: '{{.COUNT | default "1"}}'
+    POLL_INTERVAL: '{{.POLL_INTERVAL | default "1"}}'
+    MAX_WAIT: '{{.MAX_WAIT | default "60"}}'
+    CONFIRM_OPENAI: '{{.CONFIRM_OPENAI | default "0"}}'
+    PORT: '{{.PORT | default "8000"}}'
+
+tasks:
+    default:
+        desc: Show available tasks
+        cmds:
+            - task --list
+
+    init:
+        desc: Install project dependencies
+        cmds:
+            - python -m pip install -e backend -e agents
+            - python -m pip install pytest pytest-asyncio pytest-cov
+            - cd frontend && npm install
+
+    bk:
+        desc: Run backend
+        cmds:
+            - cd backend && python -m uvicorn app.main:app --reload --port {{.PORT}}
+
+    fr:
+        desc: Run frontend
+        cmds:
+            - cd frontend && npm run dev
+
+    test:
+        desc: Default safe test suite
+        deps:
+            - ts-bk
+            - ts-ag
+            - ts-fr
+
+    test-safe:
+        desc: Offline test suite
+        deps:
+            - ts-bk
+            - ts-ag
+            - ts-fr
+
+    test-full:
+        desc: Offline plus manual tests
+        deps:
+            - ts-bk
+            - ts-ag
+            - ts-fr
+            - ts-man
+
+    ts-bk:
+        desc: Backend offline tests
+        cmds:
+            - cd backend && python -m pytest -vv -s -ra -m "not external and not openai" tests
+
+    ts-ag:
+        desc: Agent offline tests
+        cmds:
+            - cd agents && python -m pytest -vv -s -ra -m "not external and not openai" tests
+
+    ts-fr:
+        desc: Frontend tests
+        cmds:
+            - cd frontend && npm test -- --verbose
+
+    ts-man:
+        desc: Manual external scraper tests
+        cmds:
+            - python -m pytest -vv -s -ra -m external agents/tests/test_scraper_agent.py
+
+    ts-openai:
+        desc: OpenAI integration tests
+        preconditions:
+            - sh: test -n "$OPENAI_API_KEY"
+              msg: OPENAI_API_KEY is required
+        cmds:
+            - cd agents && python -m pytest -vv -s -ra -m openai tests
+
+    lint:
+        desc: Frontend lint
+        cmds:
+            - cd frontend && npm run lint
+
+    migrate:
+        desc: Upgrade database to latest migration
+        cmds:
+            - cd backend && python -m alembic upgrade head
+
+    migrate-current:
+        desc: Show current database migration
+        cmds:
+            - cd backend && python -m alembic current
+
+    migrate-down:
+        desc: Downgrade one revision
+        cmds:
+            - cd backend && python -m alembic downgrade -1
+
+    migrate-new:
+        desc: Create auto-generated migration
+        preconditions:
+            - sh: test -n "$MSG"
+              msg: 'Usage: task migrate-new MSG="migration message"'
+        cmds:
+            - cd backend && python -m alembic revision --autogenerate -m "$MSG"
+
+    canary-scrape:
+        desc: Run scrape canary against admin API
+        cmds:
+            - >
+                BASE_URL={{.BASE_URL}}
+                COUNT={{.COUNT}}
+                POLL_INTERVAL={{.POLL_INTERVAL}}
+                MAX_WAIT={{.MAX_WAIT}}
+                bash scripts/canary_admin_job.sh scrape
+
+    canary-generate:
+        desc: Run generate canary against admin API
+        cmds:
+            - >
+                CONFIRM_OPENAI={{.CONFIRM_OPENAI}}
+                BASE_URL={{.BASE_URL}}
+                COUNT={{.COUNT}}
+                POLL_INTERVAL={{.POLL_INTERVAL}}
+                MAX_WAIT={{.MAX_WAIT}}
+                bash scripts/canary_admin_job.sh generate
+
+    rag-backfill:
+        desc: Generate embeddings for rows missing embeddings
+        cmds:
+            - cd backend && python scripts/backfill_embeddings.py
+
+    rag-status:
+        desc: Show embedding progress
+        cmds:
+            - |
+                psql floridaman -c "
+                SELECT
+                  COUNT(*) AS total,
+                  COUNT(embedding) AS embedded,
+                  COUNT(*) - COUNT(embedding) AS missing
+                FROM headlines;
+                "
