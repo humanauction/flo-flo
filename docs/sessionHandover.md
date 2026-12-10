@@ -55,6 +55,7 @@ add/remove dependencies
 
 Use this template
 
+```template
 Current handover
 
 Updated: YYYY-MM-DD HH:MM TZ
@@ -71,14 +72,12 @@ Verification
 
 Commands executed:
 
-```
 ...
-```
 
 Results:
 
-```
 ...
+
 ```
 
 ## Architectural decisions

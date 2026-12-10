@@ -4,9 +4,7 @@
 
 Build an explainable agent-assisted game that explores provenance-aware Retrieval-Augmented Generation.
 
-The long-term objective is not headline generation.
-
-The objective is trustworthy generation supported by:
+The long-term objective is trustworthy generation supported by:
 
 - retrieval
 - provenance
