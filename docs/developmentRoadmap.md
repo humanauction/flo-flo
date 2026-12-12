@@ -88,8 +88,8 @@ Goal: replace recency-based context selection with semantic retrieval.
 
 ### 4.3 Retrieval 🚧
 
-[ ] vector similarity search
-[ ] repository retrieval methods
+[x] vector similarity search
+[x] repository retrieval methods
 [ ] top-k retrieval selection
 [ ] retrieval tests
 
