@@ -52,72 +52,66 @@ Completed.
 
 Priority: P0
 
-Goal:
+Goal: Replace recency-driven context selection with semantic retrieval.
 
-Replace recency-driven context selection with semantic retrieval.
+## Phase 4: RAG-V1 (Current)
+
+Goal: replace recency-based context selection with semantic retrieval.
 
 ### 4.1 Infrastructure ✅
 
-- PostgreSQL migration
-- pgvector installation
-- embedding schema
-- embedding configuration
-- embedding service
+[x] PostgreSQL
+[x] pgvector
+[x] embedding schema
+[x] embedding configuration
 
-Acceptance:
+### 4.2 Embeddings ✅
 
-- embeddings can be generated
-- embeddings can be stored
+[x] embedding service
+[x] embed-on-create workflow
+[x] embedding persistence
+[x] embedding status verification
 
----
+#### Notes
 
-### 4.2 Embedding lifecycle 🚧
+- PostgreSQL 18 operational.
+- pgvector installed and active.
+- OpenAI text-embedding-3-small generating 1536-dimension vectors.
+- Headlines automatically receive embeddings on creation.
+- Current database state verified:
 
-- embed-on-create workflow
-- embedding backfill tooling
-- embedding status reporting
-
-Acceptance:
-
-New headlines automatically receive embeddings.
-
----
+| state      | result |
+| ---------- | ------ |
+| headlines  | 23     |
+| embeddings | 23     |
+| coverage   | 100%   |
 
 ### 4.3 Retrieval 🚧
 
-- cosine similarity search
-- top-k retrieval
-- retrieval repository methods
+[ ] vector similarity search
+[ ] repository retrieval methods
+[ ] top-k retrieval selection
+[ ] retrieval tests
 
-Acceptance:
+### 4.4 Retrieval Quality 🚧
 
-Relevant headlines retrieved from vector search.
+[ ] source diversity filtering
+[ ] duplicate suppression
+[ ] retrieval diagnostics
+[ ] similarity threshold tuning
 
----
+### 4.5 Generator Integration 🚧
 
-### 4.4 Retrieval quality 🚧
+[ ] retrieval-driven context selection
+[ ] provenance enrichment
+[ ] retrieval effectiveness validation
+[ ] coexistence testing with current recency strategy
 
-- diversity filtering
-- duplicate suppression
-- retrieval diagnostics
+### 4.6 Operational Controls 🚧
 
-Acceptance:
-
-Retrieval context remains varied and useful.
-
----
-
-### 4.5 Operational controls 🚧
-
-- budget enforcement
-- retrieval metrics
-- admin diagnostics
-
-Acceptance:
-
-Usage and spend become observable and controllable.
-
----
+[ ] budget enforcement
+[ ] admin diagnostics
+[ ] retrieval metrics
 
 ## Phase 5 — product improvements
 
@@ -139,18 +133,19 @@ Priority: P1
 - multi-agent retrieval pipelines
 - model fine tuning
 
-These remain future considerations until RAG-V1 is complete.
+`Wont-have` until RAG-V1 is complete.
 
 ---
 
 ## Recommended next implementation slice
 
-Complete Phase 4.2:
+Complete Phase 4.3 retrieval:
 
-1. Embed-on-create
-2. Embedding backfill tooling
-3. Embedding status reporting
+[-] Add repository vector-search method
+[-] Verify cosine-distance ranking
+[-] Add retrieval tests
+[-] Return top-k most similar real headlines
 
-Then:
+Acceptance: Given a headline, the system retrieves semantically related real headlines using pgvector similarity search.
 
-Phase 4.3 vector retrieval.
+Then: Phase 4.5 generator integration.

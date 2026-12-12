@@ -11,11 +11,22 @@ Goal: replace recency-based context selection with semantic retrieval.
 [x] embedding schema
 [x] embedding configuration
 
-### 4.2 Embeddings
+### 4.2 Embedding lifecycle ✅
+
+Completed.
 
 [x] embedding service
-[ ] embedding backfill tooling
-[ ] embedding refresh workflow
+[x] embed-on-create workflow
+[x] embedding persistence
+[x] embedding metadata tracking
+
+Acceptance met.
+
+[x] embeddings can be generated
+[x] embeddings can be stored
+[x] new headlines automatically receive embeddings
+[x] embeddings persist to PostgreSQL/pgvector
+[x] embedding coverage verified against stored headlines
 
 ### 4.3 Retrieval
 
@@ -34,3 +45,20 @@ Goal: replace recency-based context selection with semantic retrieval.
 [ ] budget enforcement
 [ ] admin diagnostics
 [ ] retrieval metrics
+
+## Next implementation slice
+
+Complete Phase 4.3 retrieval:
+
+1. Add repository vector-search method
+2. Verify cosine-distance ranking
+3. Add retrieval tests
+4. Return top-k most similar real headlines
+
+Acceptance:
+
+Given a headline, the system retrieves semantically related real headlines using pgvector similarity search.
+
+Then:
+
+Phase 4.5 generator integration.

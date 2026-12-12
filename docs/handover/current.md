@@ -18,8 +18,12 @@
 
 Commands executed:
 
+```list
 ...
+```
 
 Results:
 
+```list
 ...
+```

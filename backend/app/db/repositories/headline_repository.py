@@ -135,3 +135,27 @@ class HeadlineRepository:
         )
 
         self.db.commit()
+
+    def get_similar_real_headlines(
+        self,
+        query_embedding: list[float],
+        limit: int = 8,
+    ) -> list[Headline]:
+        """Get semantically similar real headlines."""
+
+        safe_limit = max(1, min(limit, 20))
+
+        return (
+            self.db.query(Headline)
+            .filter(
+                Headline.is_real.is_(True),
+                Headline.embedding.is_not(None),
+            )
+            .order_by(
+                Headline.embedding.cosine_distance(
+                    query_embedding
+                )
+            )
+            .limit(safe_limit)
+            .all()
+        )
