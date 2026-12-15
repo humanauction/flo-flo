@@ -139,7 +139,7 @@ class HeadlineRepository:
     def get_similar_real_headlines(
         self,
         query_embedding: list[float],
-        limit: int = 8,
+        limit: int = 3,
     ) -> list[Headline]:
         """Get semantically similar real headlines."""
 

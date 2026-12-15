@@ -137,3 +137,25 @@ def get_recent_real_headline_context(
         return []
     finally:
         db.close()
+
+
+def get_similar_real_headline_context(
+    text: str,
+    limit: int = DEFAULT_CONTEXT_LIMIT
+) -> list[dict[str, Any]]:
+    """Fetch semantically similar real headlines for RAG context."""
+    db = SessionLocal()
+    service = HeadlineService(db)
+
+    safe_limit = _normalize_context_limit(limit)
+
+    try:
+        return service.get_similar_real_headline_context(
+            text=text,
+            limit=safe_limit
+        )
+    except Exception as e:
+        logger.error("Similar context retrieval failed: %s", e, exc_info=True)
+        return []
+    finally:
+        db.close()

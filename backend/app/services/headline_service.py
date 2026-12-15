@@ -3,7 +3,7 @@ from app.db.repositories.headline_repository import HeadlineRepository
 from app.services.embedding_service import EmbeddingService
 from app.models.headline import Headline
 from app.config import settings
-from typing import Any, Dict, Optional
+from typing import Any, Optional
 
 
 class HeadlineService:
@@ -13,7 +13,7 @@ class HeadlineService:
         self.repo = HeadlineRepository(db)
         self.embedding_service = EmbeddingService()
 
-    def get_game_headline(self) -> Optional[Dict]:
+    def get_game_headline(self) -> Optional[dict]:
         """Get a random headline for gameplay (hides answer)"""
         headline = self.repo.get_random()
         if not headline:
@@ -25,7 +25,7 @@ class HeadlineService:
             # Don't expose is_real or source_url until user guesses
         }
 
-    def check_guess(self, headline_id: int, guess: bool) -> Optional[Dict]:
+    def check_guess(self, headline_id: int, guess: bool) -> Optional[dict]:
         """Check if user's guess is correct"""
         headline = self.repo.get_by_id(headline_id)
         if not headline:
@@ -42,7 +42,7 @@ class HeadlineService:
             "headline_text": headline.text
         }
 
-    def get_stats(self) -> Dict:
+    def get_stats(self) -> dict:
         """Get database statistics"""
         return {
             "total_headlines": self.repo.count_total(),
@@ -87,10 +87,41 @@ class HeadlineService:
     def get_recent_real_headline_context(
             self,
             limit: int = 3,
-    ) -> list[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """Get recent real headlines for RAG context"""
         rows = self.repo.get_recent_real(limit=limit)
-        context: list[Dict[str, Any]] = []
+
+        return self._headline_context_rows(rows)
+
+    def get_similar_real_headline_context(
+        self,
+        text: str,
+        limit: int = 3,
+    ) -> list[dict[str, Any]]:
+        """
+        Get semantically similar real headlines for RAG context.
+        """
+        if not isinstance(text, str) or not text.strip():
+            return []
+
+        embedding = self.embedding_service.generate_embedding(
+            text
+        )
+
+        rows = self.repo.get_similar_real_headlines(
+            query_embedding=embedding,
+            limit=limit,
+        )
+
+        return self._headline_context_rows(rows)
+
+    def _headline_context_rows(
+        self,
+        rows: list[Headline],
+    ) -> list[dict[str, Any]]:
+        """Convert headline rows into context payloads."""
+
+        context: list[dict[str, Any]] = []
 
         for row in rows:
             context.append(
@@ -104,4 +135,5 @@ class HeadlineService:
                     "is_real": bool(row.is_real),
                 }
             )
+
         return context

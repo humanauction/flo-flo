@@ -1,5 +1,5 @@
 from typing import cast
-from app.services.headline_service import HeadlineService
+from app.services.headline_service import HeadlineRepository, HeadlineService
 
 
 def test_add_headline_and_stats(db_session):
@@ -43,3 +43,82 @@ def test_duplicate_headline_raises_value_error(db_session):
         assert False, "Expected ValueError for duplicate headline"
     except ValueError as exc:
         assert "already exists" in str(exc)
+
+
+def test_get_similar_real_headlines_returns_real_only(
+    db_session,
+):
+    repo = HeadlineRepository(db_session)
+
+    h1 = repo.create(
+        text="Florida man steals flamingo",
+        is_real=True,
+    )
+
+    h2 = repo.create(
+        text="Florida man is arrested",
+        is_real=True,
+    )
+
+    h3 = repo.create(
+        text="Florida man wins lottery",
+        is_real=False,
+    )
+
+    repo.save_embedding(
+        h1.id,
+        [1.0] * 1536,
+        "test",
+    )
+
+    repo.save_embedding(
+        h2.id,
+        [0.9] * 1536,
+        "test",
+    )
+
+    repo.save_embedding(
+        h3.id,
+        [1.0] * 1536,
+        "test",
+    )
+
+    results = repo.get_similar_real_headlines(
+        query_embedding=[1.0] * 1536,
+        limit=5,
+    )
+
+    assert len(results) == 2
+
+    assert all(
+        row.is_real
+        for row in results
+    )
+
+    assert h1.id in {r.id for r in results}
+    assert h2.id in {r.id for r in results}
+    assert h3.id not in {r.id for r in results}
+
+
+def test_get_similar_real_headlines_honours_limit(
+    db_session,
+):
+    repo = HeadlineRepository(db_session)
+
+    for i in range(10):
+        h = repo.create(
+            text=f"Florida man headline {i}",
+            is_real=True,
+        )
+        repo.save_embedding(
+            h.id,
+            [1.0] * 1536,
+            "test",
+        )
+
+    results = repo.get_similar_real_headlines(
+        query_embedding=[1.0] * 1536,
+        limit=1,
+    )
+
+    assert len(results) == 1
