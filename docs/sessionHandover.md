@@ -14,8 +14,8 @@ The handover record explains why.
 
 1. Read:
     - AGENTS.md
-    - docs/session-handover.md
-    - docs/development-roadmap.md
+    - docs/sessionHandover.md
+    - docs/developmentRoadmap.md
     - current README
 
 2. Review:

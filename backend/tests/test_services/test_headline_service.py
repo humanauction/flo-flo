@@ -1,5 +1,6 @@
 from typing import cast
-from app.services.headline_service import HeadlineRepository, HeadlineService
+from app.services.headline_service import HeadlineService
+from app.db.repositories.headline_repository import HeadlineRepository
 
 
 def test_add_headline_and_stats(db_session):
@@ -122,3 +123,51 @@ def test_get_similar_real_headlines_honours_limit(
     )
 
     assert len(results) == 1
+
+
+def test_get_similar_real_headlines_returns_closest_match(
+    db_session,
+):
+    repo = HeadlineRepository(db_session)
+
+    exact = repo.create(
+        text="Exact match",
+        is_real=True,
+    )
+
+    close = repo.create(
+        text="Close match",
+        is_real=True,
+    )
+
+    far = repo.create(
+        text="Far match",
+        is_real=True,
+    )
+
+    repo.save_embedding(
+        exact.id,
+        [1.0, 0.0, 0.0],
+        "test",
+    )
+
+    repo.save_embedding(
+        close.id,
+        [0.8, 0.2, 0.0],
+        "test",
+    )
+
+    repo.save_embedding(
+        far.id,
+        [0.0, 1.0, 0.0],
+        "test",
+    )
+
+    results = repo.get_similar_real_headlines(
+        query_embedding=[1.0, 0.0, 0.0],
+        limit=3,
+    )
+
+    assert results[0].id == exact.id
+    assert results[1].id == close.id
+    assert results[2].id == far.id
