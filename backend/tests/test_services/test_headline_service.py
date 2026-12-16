@@ -130,6 +130,12 @@ def test_get_similar_real_headlines_returns_closest_match(
 ):
     repo = HeadlineRepository(db_session)
 
+    # Valid 1536-dimensional vectors with known cosine distances.
+    query_vector = [1.0, 0.0] + [0.0] * 1534
+    exact_vector = [1.0, 0.0] + [0.0] * 1534
+    close_vector = [0.8, 0.2] + [0.0] * 1534
+    far_vector = [0.0, 1.0] + [0.0] * 1534
+
     exact = repo.create(
         text="Exact match",
         is_real=True,
@@ -147,27 +153,30 @@ def test_get_similar_real_headlines_returns_closest_match(
 
     repo.save_embedding(
         exact.id,
-        [1.0, 0.0, 0.0],
+        exact_vector,
         "test",
     )
 
     repo.save_embedding(
         close.id,
-        [0.8, 0.2, 0.0],
+        close_vector,
         "test",
     )
 
     repo.save_embedding(
         far.id,
-        [0.0, 1.0, 0.0],
+        far_vector,
         "test",
     )
 
     results = repo.get_similar_real_headlines(
-        query_embedding=[1.0, 0.0, 0.0],
+        query_embedding=query_vector,
         limit=3,
     )
 
-    assert results[0].id == exact.id
-    assert results[1].id == close.id
-    assert results[2].id == far.id
+    assert len(results) == 3
+    assert [row.id for row in results] == [
+        exact.id,
+        close.id,
+        far.id,
+    ]

@@ -1,33 +1,33 @@
-import os
-import tempfile
 import pytest
+
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
+
 from app.db.database import Base, get_db
 from app.main import app
 
-# import models so metadata includes tables
+# import models
 from app.models.headline import Headline  # noqa: F401
 from app.models.token_usage import TokenUsage  # noqa: F401
 from app.models.generation_audit import GenerationAudit  # noqa: F401
 
+TEST_DATABASE_URL = (
+    "postgresql://guns4kids@localhost:5432/floridaman_test"
+)
+
 
 @pytest.fixture(scope="session")
 def db_engine():
-    # Creates temporary file for SQLite database
-    db_fd, db_path = tempfile.mkstemp(prefix="test_", suffix=".db")
-    os.close(db_fd)  # Closes file descriptor
-    test_db_url = f"sqlite:///{db_path}"
+    engine = create_engine(TEST_DATABASE_URL)
 
-    db_engine = create_engine(
-        test_db_url,
-        connect_args={"check_same_thread": False},
-    )
-    Base.metadata.create_all(bind=db_engine)
-    yield db_engine
-    Base.metadata.drop_all(bind=db_engine)
-    os.remove(db_path)
+    Base.metadata.create_all(bind=engine)
+
+    yield engine
+
+    Base.metadata.drop_all(bind=engine)
+
+    engine.dispose()
 
 
 @pytest.fixture()
@@ -37,10 +37,12 @@ def db_session(db_engine):
         autoflush=False,
         bind=db_engine,
     )
+
     session = TestingSessionLocal()
 
     for table in reversed(Base.metadata.sorted_tables):
         session.execute(table.delete())
+
     session.commit()
 
     try:
