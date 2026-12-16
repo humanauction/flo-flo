@@ -13,7 +13,7 @@ The long-term objective is trustworthy generation supported by:
 
 ---
 
-## Phase 1 — foundation ✅
+## Phase 1 — foundation
 
 Completed.
 
@@ -24,7 +24,7 @@ Completed.
 
 ---
 
-## Phase 2 — agents ✅
+## Phase 2 — agents
 
 Completed.
 
@@ -35,7 +35,7 @@ Completed.
 
 ---
 
-## Phase 3 — provenance and administration ✅
+## Phase 3 — provenance and administration
 
 Completed.
 
@@ -58,14 +58,14 @@ Goal: Replace recency-driven context selection with semantic retrieval.
 
 Goal: replace recency-based context selection with semantic retrieval.
 
-### 4.1 Infrastructure ✅
+### 4.1 Infrastructure
 
 [x] PostgreSQL
 [x] pgvector
 [x] embedding schema
 [x] embedding configuration
 
-### 4.2 Embeddings ✅
+### 4.2 Embeddings
 
 [x] embedding service
 [x] embed-on-create workflow
@@ -86,12 +86,12 @@ Goal: replace recency-based context selection with semantic retrieval.
 | embeddings | 23     |
 | coverage   | 100%   |
 
-### 4.3 Retrieval 🚧
+### 4.3 Retrieval
 
 [x] vector similarity search
 [x] repository retrieval methods
-[ ] top-k retrieval selection
-[ ] retrieval tests
+[x] top-k retrieval selection
+[x] retrieval tests
 
 ### 4.4 Retrieval Quality 🚧
 
