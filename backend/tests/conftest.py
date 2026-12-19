@@ -1,37 +1,105 @@
+import os
+
 import pytest
 
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import sessionmaker
 
+from app.config import settings
 from app.db.database import Base, get_db
 from app.main import app
 
-# import models
+# Import models to register SQLAlchemy metadata.
 from app.models.headline import Headline  # noqa: F401
 from app.models.token_usage import TokenUsage  # noqa: F401
 from app.models.generation_audit import GenerationAudit  # noqa: F401
 
-TEST_DATABASE_URL = (
-    "postgresql://guns4kids@localhost:5432/floridaman_test"
-)
+
+EXPECTED_TEST_DATABASE = "floridaman_test"
+
+
+def _validate_test_database(engine) -> None:
+    """Prevent test operations against non-test databases."""
+
+    url = engine.url
+    production_url = make_url(settings.database_url)
+
+    if url.get_backend_name() != "postgresql":
+        raise RuntimeError(
+            "Tests require PostgreSQL."
+        )
+
+    if url.database != EXPECTED_TEST_DATABASE:
+        raise RuntimeError(
+            "Unsafe test database configuration: "
+            f"expected {EXPECTED_TEST_DATABASE!r}, "
+            f"got {url.database!r}"
+        )
+
+    if (
+        url.host == production_url.host
+        and url.port == production_url.port
+        and url.database == production_url.database
+    ):
+        raise RuntimeError(
+            "Test database must not be the production database."
+        )
+
+    with engine.connect() as connection:
+        actual_database = connection.execute(
+            text("SELECT current_database()")
+        ).scalar_one()
+
+    if actual_database != EXPECTED_TEST_DATABASE:
+        raise RuntimeError(
+            "Unsafe database connection: "
+            f"connected to {actual_database!r}"
+        )
 
 
 @pytest.fixture(scope="session")
 def db_engine():
-    engine = create_engine(TEST_DATABASE_URL)
 
-    Base.metadata.create_all(bind=engine)
+    test_database_url = os.environ.get("TEST_DATABASE_URL")
 
-    yield engine
+    if not test_database_url:
+        raise RuntimeError(
+            "TEST_DATABASE_URL must be configured."
+        )
 
-    Base.metadata.drop_all(bind=engine)
+    url = make_url(test_database_url)
 
-    engine.dispose()
+    if (
+        url.get_backend_name() != "postgresql"
+        or url.database != EXPECTED_TEST_DATABASE
+    ):
+        raise RuntimeError(
+            "TEST_DATABASE_URL must target floridaman_test."
+        )
+
+    engine = create_engine(test_database_url)
+
+    try:
+        # Validate BEFORE creating or modifying tables.
+        _validate_test_database(engine)
+
+        Base.metadata.create_all(bind=engine)
+
+        yield engine
+
+    finally:
+        # Do not drop tables automatically.
+        engine.dispose()
 
 
 @pytest.fixture()
 def db_session(db_engine):
+
+    # Validate before deleting test data.
+    _validate_test_database(db_engine)
+
     TestingSessionLocal = sessionmaker(
         autocommit=False,
         autoflush=False,
@@ -40,26 +108,30 @@ def db_session(db_engine):
 
     session = TestingSessionLocal()
 
-    for table in reversed(Base.metadata.sorted_tables):
-        session.execute(table.delete())
-
-    session.commit()
-
     try:
+        # Preserve existing test isolation behaviour.
+        for table in reversed(Base.metadata.sorted_tables):
+            session.execute(table.delete())
+
+        session.commit()
+
         yield session
+
     finally:
+        session.rollback()
         session.close()
 
 
 @pytest.fixture()
 def client(db_session):
+
     def override_get_db():
-        try:
-            yield db_session
-        finally:
-            pass
+        yield db_session
 
     app.dependency_overrides[get_db] = override_get_db
-    with TestClient(app) as c:
-        yield c
-    app.dependency_overrides.clear()
+
+    try:
+        with TestClient(app) as c:
+            yield c
+    finally:
+        app.dependency_overrides.pop(get_db, None)
