@@ -10,13 +10,14 @@ from sqlalchemy.orm import sessionmaker
 from app.config import settings
 from app.db.database import Base, get_db
 from app.main import app
+import importlib
 
 # Import models to register SQLAlchemy metadata.
 from app.models.headline import Headline  # noqa: F401
 from app.models.token_usage import TokenUsage  # noqa: F401
 from app.models.generation_audit import GenerationAudit  # noqa: F401
 
-
+admin_module = importlib.import_module("app.routers.admin")
 EXPECTED_TEST_DATABASE = "floridaman_test"
 
 
@@ -123,7 +124,20 @@ def db_session(db_engine):
 
 
 @pytest.fixture()
-def client(db_session):
+def client(db_session, monkeypatch):
+
+    TestingSessionLocal = sessionmaker(
+        autocommit=False,
+        autoflush=False,
+        bind=db_session.bind,
+    )
+
+    # admin background jobs should use test database.
+    monkeypatch.setattr(
+        admin_module,
+        "_DB_SESSION_FACTORY",
+        TestingSessionLocal,
+    )
 
     def override_get_db():
         yield db_session
