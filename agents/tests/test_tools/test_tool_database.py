@@ -22,6 +22,8 @@ from app.models.generation_audit import GenerationAudit  # noqa: F401
 
 EXPECTED_TEST_DATABASE = "floridaman_test"
 
+vscode_lsp_terminal_prompt_tracker = {}
+
 
 @pytest.fixture()
 def tool_db_session_factory(monkeypatch):
