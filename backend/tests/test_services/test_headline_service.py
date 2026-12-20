@@ -1,6 +1,7 @@
 from typing import cast
 from app.services.headline_service import HeadlineService
 from app.db.repositories.headline_repository import HeadlineRepository
+from app.config import settings
 
 
 def test_add_headline_and_stats(db_session):
@@ -180,3 +181,109 @@ def test_get_similar_real_headlines_returns_closest_match(
         close.id,
         far.id,
     ]
+
+
+def test_get_similar_real_headline_context(
+    db_session,
+    monkeypatch,
+):
+    """Verify semantic retrieval and context provenance."""
+
+    repo = HeadlineRepository(db_session)
+    service = HeadlineService(db_session)
+
+    dim = settings.embedding_dim
+
+    # Deterministic embeddings with known cosine ranking.
+    query_embedding = [1.0, 0.0] + [0.0] * (dim - 2)
+    close_embedding = [0.8, 0.2] + [0.0] * (dim - 2)
+    far_embedding = [0.0, 1.0] + [0.0] * (dim - 2)
+
+    close = repo.create(
+        text="Florida man steals flamingo from garden",
+        is_real=True,
+        source_url="https://example.com/close",
+    )
+
+    far = repo.create(
+        text="Florida man arrests himself",
+        is_real=True,
+        source_url="https://example.com/far",
+    )
+
+    fake = repo.create(
+        text="Florida man steals imaginary flamingo",
+        is_real=False,
+    )
+
+    repo.save_embedding(
+        close.id,
+        close_embedding,
+        "test",
+    )
+
+    repo.save_embedding(
+        far.id,
+        far_embedding,
+        "test",
+    )
+
+    repo.save_embedding(
+        fake.id,
+        query_embedding,
+        "test",
+    )
+
+    # Mock embedding generation, not repository retrieval.
+    received_text = []
+
+    def mock_generate_embedding(text):
+        received_text.append(text)
+        return query_embedding
+
+    monkeypatch.setattr(
+        service.embedding_service,
+        "generate_embedding",
+        mock_generate_embedding,
+    )
+
+    query_text = "Florida man steals garden flamingo"
+
+    context = service.get_similar_real_headline_context(
+        text=query_text,
+        limit=3,
+    )
+
+    # Query embedding was generated from the supplied text.
+    assert received_text == [query_text]
+
+    # Fake headline excluded despite its exact vector match.
+    assert len(context) == 2
+
+    # Cosine-distance ranking preserved.
+    assert [row["headline_id"] for row in context] == [
+        close.id,
+        far.id,
+    ]
+
+    # Verify context payload and source provenance.
+    assert context[0]["text"] == close.text
+
+    assert context[0]["source_url"] == (
+        "https://example.com/close"
+    )
+
+    assert context[0]["is_real"] is True
+
+    assert context[0]["created_at"] == (
+        close.created_at.isoformat()
+    )
+
+    assert context[1]["source_url"] == (
+        "https://example.com/far"
+    )
+
+    assert all(
+        row["is_real"] is True
+        for row in context
+    )
