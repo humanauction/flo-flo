@@ -1,17 +1,19 @@
 import os
 
 import pytest
+import importlib
 
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import sessionmaker
+from unittest.mock import Mock
 
 from app.config import settings
 from app.db.database import Base, get_db
 from app.main import app
-import importlib
 
+from app.services.embedding_service import EmbeddingService
 # Import models to register SQLAlchemy metadata.
 from app.models.headline import Headline  # noqa: F401
 from app.models.token_usage import TokenUsage  # noqa: F401
@@ -19,6 +21,28 @@ from app.models.generation_audit import GenerationAudit  # noqa: F401
 
 admin_module = importlib.import_module("app.routers.admin")
 EXPECTED_TEST_DATABASE = "floridaman_test"
+
+
+@pytest.fixture(autouse=True)
+def mock_openai_embedding_client(monkeypatch):
+    """Prevent real OpenAI client creation in backend tests."""
+
+    def mock_init(self):
+        self.client = Mock()
+
+        self.client.embeddings.create.return_value = Mock(
+            data=[
+                Mock(
+                    embedding=[1.0] + [0.0] * 1535
+                )
+            ]
+        )
+
+    monkeypatch.setattr(
+        EmbeddingService,
+        "__init__",
+        mock_init,
+    )
 
 
 def _validate_test_database(engine) -> None:

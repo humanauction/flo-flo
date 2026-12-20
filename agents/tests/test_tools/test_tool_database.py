@@ -92,6 +92,15 @@ def tool_db_session_factory(monkeypatch):
             TestingSessionLocal,
         )
 
+        def mock_init(self):
+            self.client = None
+
+        monkeypatch.setattr(
+            EmbeddingService,
+            "__init__",
+            mock_init,
+        )
+
         # Mock embedding generation.
         # Valid non-zero 1536-dimensional vector.
         mock_embedding = (
