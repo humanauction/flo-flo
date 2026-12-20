@@ -7,31 +7,85 @@ on:
             - "backend/**"
             - "agents/**"
             - ".github/workflows/python-tests.ci.yml"
+
     pull_request:
         branches: [main]
         paths:
             - "backend/**"
             - "agents/**"
+            - ".github/workflows/python-tests.ci.yml"
+
+permissions:
+    contents: read
 
 jobs:
     backend:
         runs-on: ubuntu-latest
+
         defaults:
             run:
                 working-directory: backend
+
+        env:
+            TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/floridaman_test
+
+            # Deliberately separate from TEST_DATABASE_URL.
+            # This database is not provisioned in CI.
+            DATABASE_URL: postgresql://postgres:postgres@localhost:5432/floridaman
+
+        services:
+            postgres:
+                image: pgvector/pgvector:pg17
+
+                env:
+                    POSTGRES_USER: postgres
+                    POSTGRES_PASSWORD: postgres
+                    POSTGRES_DB: floridaman_test
+
+                ports:
+                    - 5432:5432
+
+                options: >-
+                    --health-cmd "pg_isready -U postgres -d floridaman_test"
+                    --health-interval 10s
+                    --health-timeout 5s
+                    --health-retries 5
+
         steps:
             - uses: actions/checkout@v4
+
             - uses: actions/setup-python@v5
               with:
                   python-version: "3.13"
+
             - name: Install deps
               run: |
                   python -m pip install --upgrade pip
                   pip install -r requirements.txt
                   pip install -e .
                   pip install pytest pytest-asyncio pytest-cov
+
+            - name: Enable pgvector
+              run: |
+                  python - <<'PY'
+                  import os
+                  from sqlalchemy import create_engine, text
+
+                  engine = create_engine(os.environ["TEST_DATABASE_URL"])
+
+                  with engine.begin() as conn:
+                      conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
+
+                  engine.dispose()
+                  PY
+
             - name: Run backend offline tests
-              run: pytest -m "not external and not openai" --cov=app --cov-report=xml --cov-report=term-missing
+              run: |
+                  pytest -m "not external and not openai" \
+                    --cov=app \
+                    --cov-report=xml \
+                    --cov-report=term-missing
+
             - name: Upload backend coverage
               uses: codecov/codecov-action@v4
               with:
@@ -39,19 +93,63 @@ jobs:
 
     agents:
         runs-on: ubuntu-latest
+
         defaults:
-          run:
-            working-directory: agents
+            run:
+                working-directory: agents
+
+        env:
+            # Separate test database
+            TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/floridaman_test
+
+            # Deliberately separate from TEST_DATABASE_URL
+            DATABASE_URL: postgresql://postgres:postgres@localhost:5432/floridaman
+
+        services:
+            postgres:
+                image: pgvector/pgvector:pg17
+
+                env:
+                    POSTGRES_USER: postgres
+                    POSTGRES_PASSWORD: postgres
+                    POSTGRES_DB: floridaman_test
+
+                ports:
+                    - 5432:5432
+
+                options: >-
+                    --health-cmd "pg_isready -U postgres -d floridaman_test"
+                    --health-interval 10s
+                    --health-timeout 5s
+                    --health-retries 5
+
         steps:
-          - uses: actions/checkout@v4
-          - uses: actions/setup-python@v5
-            with:
-              python-version: "3.13"
-          - name: Install deps
-            run: |
-              python -m pip install --upgrade pip
-              pip install -r ../backend/requirements.txt
-              pip install -e .
-              pip install pytest pytest-asyncio
-          - name: Run agent offline tests
-            run: pytest -v -m "not external and not openai"
+            - uses: actions/checkout@v4
+
+            - uses: actions/setup-python@v5
+              with:
+                  python-version: "3.13"
+
+            - name: Install deps
+              run: |
+                  python -m pip install --upgrade pip
+                  pip install -r ../backend/requirements.txt
+                  pip install -e .
+                  pip install pytest pytest-asyncio
+
+            - name: Enable pgvector
+              run: |
+                  python - <<'PY'
+                  import os
+                  from sqlalchemy import create_engine, text
+
+                  engine = create_engine(os.environ["TEST_DATABASE_URL"])
+
+                  with engine.begin() as conn:
+                      conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
+
+                  engine.dispose()
+                  PY
+
+            - name: Run agent offline tests
+              run: pytest -v -m "not external and not openai"

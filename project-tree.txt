@@ -1,4 +1,5 @@
 .
+temp-tree.txt
 env.py
 frontend
 frontend/.env.local
@@ -82,7 +83,6 @@ agents/src/agents.egg-info/top_level.txt
 agents/src/agents.egg-info/dependency_links.txt
 backend
 backend/migrations
-backend/migrations/script.py.mako
 backend/migrations/env.py
 backend/migrations/versions
 backend/migrations/versions/af06c5742fe2_add_rag_v1_headline_embeddings.py
@@ -137,6 +137,7 @@ backend/tests/test_services/test_headline_service.py
 backend/floridaman.db
 backend/.env
 backend/scripts
+backend/scripts/script.py.mako
 backend/scripts/backfill_embeddings.py
 backend/scripts/test_embedding.py
 backend/scripts/smoke_retrieve.py
