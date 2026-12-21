@@ -12,18 +12,47 @@ on:
                     - external
                     - openai
                     - all
+
     # schedule:
-    #     - cron: "0 6 * * 1"
+    #   - cron: "0 6 * * 1"
+
+permissions:
+    contents: read
 
 jobs:
     external:
         if: ${{ github.event_name == 'schedule' || inputs.suite == 'external' || inputs.suite == 'all' }}
         runs-on: ubuntu-latest
+
+        env:
+            TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/floridaman_test
+            DATABASE_URL: postgresql://postgres:postgres@localhost:5432/floridaman_ci_app
+
+        services:
+            postgres:
+                image: pgvector/pgvector:pg17
+
+                env:
+                    POSTGRES_USER: postgres
+                    POSTGRES_PASSWORD: postgres
+                    POSTGRES_DB: floridaman_test
+
+                ports:
+                    - 5432:5432
+
+                options: >-
+                    --health-cmd "pg_isready -U postgres -d floridaman_test"
+                    --health-interval 10s
+                    --health-timeout 5s
+                    --health-retries 5
+
         steps:
             - uses: actions/checkout@v4
+
             - uses: actions/setup-python@v5
               with:
                   python-version: "3.13"
+
             - name: Install deps
               run: |
                   python -m pip install --upgrade pip
@@ -31,22 +60,109 @@ jobs:
                   pip install -e backend
                   pip install -e agents
                   pip install pytest pytest-asyncio pytest-cov
+
+            - name: Initialise PostgreSQL databases
+              run: |
+                  python - <<'PY'
+                  import os
+
+                  from sqlalchemy import create_engine, text
+                  from sqlalchemy.engine import make_url
+
+                  test_url = make_url(os.environ["TEST_DATABASE_URL"])
+                  app_url = make_url(os.environ["DATABASE_URL"])
+
+                  if test_url.database != "floridaman_test":
+                      raise RuntimeError("Invalid test database")
+
+                  if app_url.database != "floridaman_ci_app":
+                      raise RuntimeError("Invalid application database")
+
+                  admin_url = test_url.set(database="postgres")
+
+                  engine = create_engine(
+                      admin_url,
+                      isolation_level="AUTOCOMMIT",
+                  )
+
+                  try:
+                      with engine.connect() as conn:
+                          conn.execute(
+                              text("CREATE DATABASE floridaman_ci_app")
+                          )
+                  finally:
+                      engine.dispose()
+
+                  for url in (test_url, app_url):
+                      db_engine = create_engine(url)
+
+                      try:
+                          with db_engine.begin() as conn:
+                              actual = conn.execute(
+                                  text("SELECT current_database()")
+                              ).scalar_one()
+
+                              if actual != url.database:
+                                  raise RuntimeError(
+                                      "Database identity mismatch"
+                                  )
+
+                              conn.execute(
+                                  text("CREATE EXTENSION IF NOT EXISTS vector")
+                              )
+                      finally:
+                          db_engine.dispose()
+                  PY
+
+            - name: Apply application migrations
+              working-directory: backend
+              run: |
+                  python -m alembic upgrade head
+                  python -m alembic current
+
             - name: Run external-marked tests
               run: |
                   (cd backend && pytest -m "external" -q -rs) || code=$?
+
                   if [ "${code:-0}" -ne 0 ] && [ "${code}" -ne 5 ]; then
                     exit "${code}"
                   fi
+
                   (cd agents && pytest -m "external" -q -rs)
 
     openai:
         if: ${{ github.event_name == 'schedule' || inputs.suite == 'openai' || inputs.suite == 'all' }}
         runs-on: ubuntu-latest
+
+        env:
+            TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/floridaman_test
+            DATABASE_URL: postgresql://postgres:postgres@localhost:5432/floridaman_ci_app
+
+        services:
+            postgres:
+                image: pgvector/pgvector:pg17
+
+                env:
+                    POSTGRES_USER: postgres
+                    POSTGRES_PASSWORD: postgres
+                    POSTGRES_DB: floridaman_test
+
+                ports:
+                    - 5432:5432
+
+                options: >-
+                    --health-cmd "pg_isready -U postgres -d floridaman_test"
+                    --health-interval 10s
+                    --health-timeout 5s
+                    --health-retries 5
+
         steps:
             - uses: actions/checkout@v4
+
             - uses: actions/setup-python@v5
               with:
                   python-version: "3.13"
+
             - name: Install deps
               run: |
                   python -m pip install --upgrade pip
@@ -54,17 +170,73 @@ jobs:
                   pip install -e backend
                   pip install -e agents
                   pip install pytest pytest-asyncio pytest-cov
-            - name: Init DB schema
+
+            - name: Initialise PostgreSQL databases
               run: |
-                  cd backend
+                  python - <<'PY'
+                  import os
+
+                  from sqlalchemy import create_engine, text
+                  from sqlalchemy.engine import make_url
+
+                  test_url = make_url(os.environ["TEST_DATABASE_URL"])
+                  app_url = make_url(os.environ["DATABASE_URL"])
+
+                  if test_url.database != "floridaman_test":
+                      raise RuntimeError("Invalid test database")
+
+                  if app_url.database != "floridaman_ci_app":
+                      raise RuntimeError("Invalid application database")
+
+                  admin_url = test_url.set(database="postgres")
+
+                  engine = create_engine(
+                      admin_url,
+                      isolation_level="AUTOCOMMIT",
+                  )
+
+                  try:
+                      with engine.connect() as conn:
+                          conn.execute(
+                              text("CREATE DATABASE floridaman_ci_app")
+                          )
+                  finally:
+                      engine.dispose()
+
+                  for url in (test_url, app_url):
+                      db_engine = create_engine(url)
+
+                      try:
+                          with db_engine.begin() as conn:
+                              actual = conn.execute(
+                                  text("SELECT current_database()")
+                              ).scalar_one()
+
+                              if actual != url.database:
+                                  raise RuntimeError(
+                                      "Database identity mismatch"
+                                  )
+
+                              conn.execute(
+                                  text("CREATE EXTENSION IF NOT EXISTS vector")
+                              )
+                      finally:
+                          db_engine.dispose()
+                  PY
+
+            - name: Apply application migrations
+              working-directory: backend
+              run: |
                   python -m alembic upgrade head
                   python -m alembic current
+
             - name: Run OpenAI-marked tests
               env:
                   OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
               run: |
                   if [ -n "${OPENAI_API_KEY:-}" ]; then
                     (cd agents && pytest -v -m "openai" -rs) || code=$?
+
                     if [ "${code:-0}" -ne 0 ] && [ "${code}" -ne 5 ]; then
                       exit "${code}"
                     fi
