@@ -95,10 +95,10 @@ Goal: replace recency-based context selection with semantic retrieval.
 
 ### 4.4 Retrieval Quality 🚧
 
-[ ] source diversity filtering
-[ ] duplicate suppression
-[ ] retrieval diagnostics
-[ ] similarity threshold tuning
+[x] source diversity filtering
+[x] duplicate suppression
+[x] retrieval diagnostics
+[x] similarity threshold tuning
 
 ### 4.5 Generator Integration 🚧
 
