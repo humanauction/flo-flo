@@ -379,6 +379,92 @@ def _select_deterministic_context(
     return selected
 
 
+def _select_relevance_context(
+    candidates: list[dict[str, Any]],
+    *,
+    cap: int = DEFAULT_CONTEXT_ROWS,
+) -> list[dict[str, Any]]:
+    """
+    Select similarity-ranked context with duplicate suppression
+    and source diversity.
+
+    Candidates must already be ordered by pgvector similarity.
+    """
+
+    if cap < 1:
+        return []
+
+    valid: list[dict[str, Any]] = []
+    seen_norm: set[str] = set()
+
+    for row in candidates:
+        if not isinstance(row, dict):
+            continue
+
+        text = row.get("text")
+
+        if not isinstance(text, str):
+            continue
+
+        cleaned = " ".join(text.split()).strip()
+
+        if len(cleaned) < 12:
+            continue
+
+        norm = _normalize_context_text(cleaned)
+
+        if norm in seen_norm:
+            continue
+
+        seen_norm.add(norm)
+
+        valid.append(
+            {
+                "headline_id": row.get("headline_id"),
+                "text": cleaned,
+                "source_url": row.get("source_url"),
+                "created_at": row.get("created_at"),
+            }
+        )
+
+    # IMPORTANT:
+    # Do not sort. PostgreSQL already ranked these candidates.
+
+    selected: list[dict[str, Any]] = []
+    selected_norms: set[str] = set()
+    used_sources: set[str] = set()
+
+    # First pass: prefer distinct source domains.
+    for row in valid:
+        source = _source_bucket(row.get("source_url"))
+        norm = _normalize_context_text(row["text"])
+
+        if source in used_sources:
+            continue
+
+        selected.append(row)
+        selected_norms.add(norm)
+        used_sources.add(source)
+
+        if len(selected) >= cap:
+            return selected
+
+    # Second pass: fill remaining capacity in relevance order.
+    for row in valid:
+        norm = _normalize_context_text(row["text"])
+
+        if norm in selected_norms:
+            continue
+
+        selected.append(row)
+        selected_norms.add(norm)
+
+        if len(selected) >= cap:
+            break
+
+    return selected
+
+
 def _compact_context_rows(
     rows: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:

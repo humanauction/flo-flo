@@ -3,6 +3,8 @@ import os
 import re
 import pytest
 from types import SimpleNamespace
+import copy
+from agents.generator_agent import _select_relevance_context
 
 
 def _has_real_openai_key() -> bool:
@@ -349,3 +351,110 @@ def test_select_deterministic_context_filters_dedupes_diversity_and_order():
     # Source diversity preferred before same-source fill.
     hosts = [row["source_url"].split("/")[2] for row in first]
     assert len(set(hosts)) == 3
+
+
+# ----------------------------------------------------------------------
+# Helper fixtures / data
+# ----------------------------------------------------------------------
+RELEVANCE_CANDIDATES = [
+    {
+        "headline_id": 101,
+        "text": "Florida man opens emergency kayak lane",
+        "source_url": "https://a.example/one",
+        "created_at": "2026-04-16T10:05:00+00:00",
+    },
+    {
+        "headline_id": 102,
+        "text": "Florida man installs snack alarm",
+        "source_url": "https://a.example/two",
+        "created_at": "2026-04-16T10:04:00+00:00",
+    },
+    {
+        "headline_id": 103,
+        "text": "Florida man launches bait drone",
+        "source_url": "https://b.example/one",
+        "created_at": "2026-04-16T10:03:00+00:00",
+    },
+    {
+        "headline_id": 104,
+        "text": "Florida man starts alligator choir",
+        "source_url": "https://c.example/one",
+        "created_at": "2026-04-16T10:02:00+00:00",
+    },
+    {
+        "headline_id": 105,
+        "text": "  florida MAN opens emergency kayak lane ",
+        "source_url": "https://d.example/duplicate",
+        "created_at": "2026-04-16T10:01:00+00:00",
+    },
+    {
+        "headline_id": 106,
+        "text": "short",
+        "source_url": "https://e.example/invalid",
+        "created_at": "2026-04-16T10:00:00+00:00",
+    },
+]
+
+
+def test_relevance_context_preserves_ranking_with_diversity():
+    result = _select_relevance_context(
+        copy.deepcopy(RELEVANCE_CANDIDATES),
+        cap=3,
+    )
+
+    assert [row["headline_id"] for row in result] == [
+        101,
+        103,
+        104,
+    ]
+
+
+def test_relevance_context_removes_normalised_duplicates():
+    result = _select_relevance_context(
+        copy.deepcopy(RELEVANCE_CANDIDATES),
+        cap=10,
+    )
+
+    ids = [row["headline_id"] for row in result]
+
+    assert 101 in ids
+    assert 105 not in ids
+
+
+def test_relevance_context_handles_insufficient_candidates():
+    candidates = [
+        RELEVANCE_CANDIDATES[0],
+        RELEVANCE_CANDIDATES[5],
+    ]
+
+    result = _select_relevance_context(
+        candidates,
+        cap=5,
+    )
+
+    assert len(result) == 1
+    assert result[0]["headline_id"] == 101
+
+
+def test_relevance_context_does_not_mutate_input():
+    candidates = copy.deepcopy(RELEVANCE_CANDIDATES)
+    original = copy.deepcopy(candidates)
+
+    _select_relevance_context(
+        candidates,
+        cap=3,
+    )
+
+    assert candidates == original
+
+
+# ----------------------------------------------------------------------
+# Test 5 – invalid candidates are filtered out
+# ----------------------------------------------------------------------
+def test_relevance_context_zero_capacity():
+    result = _select_relevance_context(
+        RELEVANCE_CANDIDATES,
+        cap=0,
+    )
+
+    assert result == []
