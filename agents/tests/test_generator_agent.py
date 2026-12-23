@@ -458,3 +458,163 @@ def test_relevance_context_zero_capacity():
     )
 
     assert result == []
+
+
+# Test when RAG is disabled, recency context is used
+def test_generation_context_uses_recency_when_rag_disabled(
+    monkeypatch,
+):
+    from agents import generator_agent
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "rag_enabled", False)
+
+    recent = [
+        {
+            "headline_id": 1,
+            "text": "Florida man opens emergency kayak lane",
+            "source_url": "https://example.com/one",
+            "created_at": "2026-04-16T10:00:00+00:00",
+        }
+    ]
+
+    monkeypatch.setattr(
+        generator_agent,
+        "_get_recent_real_context",
+        lambda limit: recent,
+    )
+
+    def unexpected_semantic(*args, **kwargs):
+        raise AssertionError(
+            "Semantic retrieval should not be called"
+        )
+
+    monkeypatch.setattr(
+        generator_agent,
+        "_get_similar_real_context",
+        unexpected_semantic,
+    )
+
+    result = generator_agent._get_generation_context(
+        topic="alligator",
+    )
+
+    assert result[0]["headline_id"] == 1
+
+
+# Test Semantic retrieval enabled
+def test_generation_context_uses_semantic_when_enabled(
+    monkeypatch,
+):
+    from agents import generator_agent
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "rag_enabled", True)
+    monkeypatch.setattr(settings, "rag_top_k", 8)
+
+    semantic = [
+        {
+            "headline_id": 10,
+            "text": "Florida man steals alligator from garden",
+            "source_url": "https://a.example/one",
+            "created_at": "2026-04-16T10:00:00+00:00",
+        },
+        {
+            "headline_id": 11,
+            "text": "Florida man attempts alligator rescue",
+            "source_url": "https://b.example/two",
+            "created_at": "2026-04-15T10:00:00+00:00",
+        },
+    ]
+
+    monkeypatch.setattr(
+        generator_agent,
+        "_get_similar_real_context",
+        lambda text, limit: semantic,
+    )
+
+    def unexpected_recency(*args, **kwargs):
+        raise AssertionError(
+            "Recency should not be called"
+        )
+
+    monkeypatch.setattr(
+        generator_agent,
+        "_get_recent_real_context",
+        unexpected_recency,
+    )
+
+    result = generator_agent._get_generation_context(
+        topic="alligator",
+    )
+
+    assert [row["headline_id"] for row in result] == [
+        10,
+        11,
+    ]
+
+
+# Test Fallback when semantic retrieval is empty
+def test_generation_context_falls_back_to_recency(
+    monkeypatch,
+):
+    from agents import generator_agent
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "rag_enabled", True)
+
+    monkeypatch.setattr(
+        generator_agent,
+        "_get_similar_real_context",
+        lambda text, limit: [],
+    )
+
+    recent = [
+        {
+            "headline_id": 20,
+            "text": "Florida man builds backyard submarine",
+            "source_url": "https://example.com/one",
+            "created_at": "2026-04-16T10:00:00+00:00",
+        }
+    ]
+
+    monkeypatch.setattr(
+        generator_agent,
+        "_get_recent_real_context",
+        lambda limit: recent,
+    )
+
+    result = generator_agent._get_generation_context(
+        topic="submarine",
+    )
+
+    assert result[0]["headline_id"] == 20
+
+
+# Test Count-only compatibility
+def test_generation_context_without_topic_uses_recency(
+    monkeypatch,
+):
+    from agents import generator_agent
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "rag_enabled", True)
+
+    recent = [
+        {
+            "headline_id": 30,
+            "text": "Florida man builds floating garden",
+            "source_url": "https://example.com/one",
+            "created_at": "2026-04-16T10:00:00+00:00",
+        }
+    ]
+
+    monkeypatch.setattr(
+        generator_agent,
+        "_get_recent_real_context",
+        lambda limit: recent,
+    )
+
+    result = generator_agent._get_generation_context()
+
+    assert result[0]["headline_id"] == 30

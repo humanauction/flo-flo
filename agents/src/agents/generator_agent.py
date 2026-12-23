@@ -293,6 +293,35 @@ def _get_recent_real_context(
     return [row for row in rows if isinstance(row, dict)]
 
 
+def _get_similar_real_context(
+    text: str,
+    limit: int = DEFAULT_CONTEXT_ROWS,
+) -> list[dict[str, Any]]:
+    """Fetch similarity-ranked real headline context."""
+
+    from agents.tools.database import get_similar_real_headline_context
+
+    try:
+        rows = get_similar_real_headline_context(
+            text=text,
+            limit=limit,
+        )
+    except Exception as exc:
+        logger.warning(
+            "Semantic real context fetch failed: %s",
+            exc,
+        )
+        return []
+
+    if not isinstance(rows, list):
+        return []
+
+    return [
+        row for row in rows
+        if isinstance(row, dict)
+    ]
+
+
 def _normalize_context_text(value: str) -> str:
     return " ".join(value.lower().split())
 
@@ -465,6 +494,58 @@ def _select_relevance_context(
     return selected
 
 
+def _get_generation_context(
+    *,
+    topic: str | None = None,
+) -> list[dict[str, Any]]:
+    """
+    Select generation context using semantic retrieval when enabled.
+
+    Falls back to recency when semantic retrieval is unavailable.
+    """
+
+    from app.config import settings
+
+    context_cap = max(
+        1,
+        min(settings.rag_max_context_rows, DEFAULT_CONTEXT_ROWS),
+    )
+
+    cleaned_topic = (
+        topic.strip()
+        if isinstance(topic, str)
+        else ""
+    )
+
+    if settings.rag_enabled and cleaned_topic:
+        candidates = _get_similar_real_context(
+            text=cleaned_topic,
+            limit=settings.rag_top_k,
+        )
+
+        selected = _select_relevance_context(
+            candidates,
+            cap=context_cap,
+        )
+
+        if selected:
+            return selected
+
+        logger.info(
+            "Semantic retrieval returned no usable context; "
+            "falling back to recency."
+        )
+
+    candidates = _get_recent_real_context(
+        limit=MAX_CONTEXT_CANDIDATES,
+    )
+
+    return _select_deterministic_context(
+        candidates,
+        cap=context_cap,
+    )
+
+
 def _compact_context_rows(
     rows: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
@@ -534,6 +615,11 @@ def create_generator_agent() -> AssistantAgent:
             "Must be an integer "
             f"between 1 and {MAX_OPENAI_GENERATION_COUNT}.",
         ] = 5,
+        topic: Annotated[
+            str | None,
+            "Optional topic used for semantic RAG retrieval. "
+            "When omitted, generation uses recency context.",
+        ] = None,
     ) -> str:
         try:
             validation_error = _validate_count(
@@ -545,12 +631,9 @@ def create_generator_agent() -> AssistantAgent:
 
             provider = _OPENAI_PROVIDER
             raw_headlines: list[str] = []
-            recent_real_candidates = _get_recent_real_context(
-                limit=MAX_CONTEXT_CANDIDATES
-            )
-            recent_real_context = _select_deterministic_context(
-                recent_real_candidates,
-                cap=DEFAULT_CONTEXT_ROWS,
+
+            recent_real_context = _get_generation_context(
+                topic=topic,
             )
 
             try:
@@ -597,9 +680,10 @@ def create_generator_agent() -> AssistantAgent:
         system_message="""You are a creative headline generator.
 
 When asked to generate fake headlines:
-1. Call the generate_fake_headlines tool with the requested count
-2. Report how many were created
-3. Do NOT make up data - only use the tool output
+1. Call the generate_fake_headlines tool with the requested count.
+2. If the user specifies a topic, pass it to the tool.
+3. Report how many headlines were created.
+4. Do NOT make up data. Only use the tool output.
 
 Be concise.""",
         description="Generates fake Florida Man headlines",

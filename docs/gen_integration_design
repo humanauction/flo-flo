@@ -1,0 +1,32 @@
+# Generator Integration Design
+
+context-selection path should follow:
+
+```tree
+generate_fake_headlines(count, topic=None)
+              |
+              v
+       Is RAG enabled?
+          /       \
+         No       Yes
+         |         |
+      Recency   Valid topic?
+                  /    \
+                 No    Yes
+                 |      |
+              Recency  Semantic retrieval
+                         |
+                         v
+                 Relevance selector
+                         |
+                   Results found?
+                     /      \
+                    Yes      No
+                     |        |
+                  Context   Recency fallback
+                     \        /
+                      \      /
+                     OpenAI generation
+                           |
+                     Provenance
+```
