@@ -1,127 +1,145 @@
-# Current handover
+# Flo-Flo: Current Development Handover
 
 ## Updated
 
-2026-12-13 19:00 GMT
+13 December 2026, following Phase 4.5 provenance verification. Exact completion time not recorded.
 
 ## Owner/session
 
-HA / Flo-Flo RAG retrieval and PostgreSQL test safety
+HA / Flo-Flo PostgreSQL RAG, retrieval quality, generator integration and offline CI.
 
 ## Objective
 
-Complete pgvector retrieval verification using an isolated PostgreSQL test database, then harden test database safeguards before extending retrieval quality and generator integration.
+Build and verify PostgreSQL/pgvector-backed retrieval, select useful real-headline context for fake-headline generation, and retain auditable retrieval provenance without requiring live OpenAI calls in offline CI.
+
+## Current status
+
+**Phases 4.3 and 4.4: implemented and tested. Phase 4.5: topic-driven semantic retrieval, recency fallback and provenance metadata implemented; user reports all latest tests passing.** No new schema migration was needed for these changes. OpenAI-marked tests remain excluded from routine offline CI. End-to-end live OpenAI generation with semantic context is not yet verified.
 
 ## Completed
 
-- Application migrated to PostgreSQL with pgvector; 1536-dimensional embeddings and PostgreSQL smoke retrieval previously verified.
-- `HeadlineRepository.get_similar_real_headlines(query_embedding, limit)` refactored to perform repository-only cosine-distance retrieval, filtering to real headlines with embeddings.
-- `HeadlineService.get_similar_real_headline_context(text, limit)` now orchestrates embedding generation and context payload conversion.
-- `agents/tools/database.py` exposes a matching retrieval-context function.
-- User created `floridaman_test` and migrated the backend testing fixture from SQLite to PostgreSQL. Current post-migration fixture source has **not** been re-supplied for audit.
-- PostgreSQL-backed repository suite: **5 passed, 1 warning**.
-- PostgreSQL-backed headline service/retrieval suite: **6 passed, 1 warning** (includes real-only filtering, limit and ranking with 1536-dimensional vectors).
-- PostgreSQL-backed router suite: **19 passed, 1 warning** (includes CRUD, game flow, audit and admin jobs).
-- Total reported across those distinct suites: **30 passed**. These are reported test results, not an exhaustive repository-wide test run.
+### PostgreSQL retrieval (Phase 4.3)
 
-## Change made
+- Application migrated to PostgreSQL with pgvector and 1536-dimensional embeddings; embedding and PostgreSQL similarity smoke tests previously succeeded.
+- `HeadlineRepository.get_similar_real_headlines(query_embedding, limit)` performs cosine-distance ranking for real headlines with embeddings.
+- `HeadlineService.get_similar_real_headline_context(text, limit)` orchestrates query embedding and context conversion.
+- Agent database tools expose semantic and recent-real context retrieval.
+- `floridaman_test` created for PostgreSQL-backed tests, replacing SQLite where pgvector is required.
 
-- Removed broken duplicate retrieval logic from repository; left embedding orchestration in service layer.
-- Introduced PostgreSQL test database for pgvector-compatible tests.
-- Corrected retrieval ranking test to use configured 1536-dimensional vectors.
-- Reviewed test database isolation and cleanup design against the last supplied SQLite fixture, the suggested PostgreSQL replacement, and observed test behaviour. **No subsequent local code edits to the user's fixture are verified in this session.**
+### Retrieval quality (Phase 4.4)
 
-## Why it was made
+- Existing `_select_deterministic_context()` retained for recency selection.
+- Added `_select_relevance_context()` to accept already similarity-ranked candidates, filter unusable/duplicate text, prefer source diversity and fill remaining slots in candidate order.
+- Five selector tests passed, covering ranking/diversity, deduplication, insufficient candidates, immutability and zero capacity.
+- Source-diversity selection can move a lower-ranked item ahead of a higher-ranked same-source item. Do not describe the final output as strictly score-sorted.
 
-The legacy SQLite fixture cannot execute pgvector's cosine distance operator (`<=>`). PostgreSQL-backed tests now verify behaviour used in the application. The fixture's data deletion and schema teardown patterns also require explicit isolation from the production `floridaman` database.
+### Generator integration and provenance (Phase 4.5)
 
-## Tests/docs updated
+- `generate_fake_headlines(count=5, topic=None)` supports optional topic-driven retrieval without breaking count-only calls.
+- When `settings.rag_enabled` and a non-blank topic are supplied, the generator retrieves similarity-ranked real-headline candidates and applies the relevance selector.
+- Otherwise, or when semantic retrieval fails/returns no usable context, the generator uses recency selection.
+- Configuration already exists in `backend/app/config.py`: `rag_enabled=False`, `rag_top_k=8`, `rag_max_context_rows=3`; no duplicate settings added.
+- `_get_generation_context()` now returns a typed result containing `context`, `retrieval_strategy`, `retrieval_query` and `retrieval_fallback_reason`.
+- Semantic retrieval exceptions are distinguished from empty results rather than silently converted to an empty list.
+- Existing provenance keys, including `recent_real_context`, remain for compatibility; additional metadata records retrieval strategy/query/fallback reason.
+- Fallback reasons: `rag_disabled`, `topic_not_provided`, `semantic_no_results`, `semantic_error`; successful semantic retrieval records `None`.
+- `_build_provenance_payload()` and `_append_provenance_to_summary()` pass the new metadata through to the JSON provenance in the generator summary.
+- Provenance schema constant remains `PROVENANCE_SCHEMA_VERSION = 1` for this additive change; check any strict downstream schema consumers before relying on that decision.
+- The OpenAI prompt wording was recommended to refer to supplied real-headline context rather than exclusively recent context; confirm whether that cosmetic change was applied.
+- User reported the revised generator and provenance tests all passing. Exact latest test count was not supplied.
 
-- `backend/tests/conftest.py`: reportedly converted to PostgreSQL, but the actual final content must be inspected before claiming safety compliance.
-- `backend/tests/test_services/test_headline_service.py`: 1536-dimensional ranking test corrected and passed.
-- This handover updated with test results, safety review and open safeguards.
-- `developmentRoadmap.md` remains to be reconciled: Phase 4.3 core repository work is verified, while generator integration and retrieval quality remain separate milestones.
+### Test and CI work
 
-## Verification
+- Previously reported PostgreSQL-backed results: repository 5 passed; headline service 6 passed; routers 19 passed (30 across these distinct runs, not a full-suite total).
+- Agent database-tool tests passed after explicit `TEST_DATABASE_URL` was supplied; test fixture mocks embedding calls and patches the agent tool's session factory.
+- Frontend Jest: 2 suites, 8 tests passed; 63.09% line coverage at last report.
+- User reported CI failures resolved, with OpenAI-marked tests excluded for now. Manual integration workflow exists for `external`, `openai` and `all` selections; do not infer that live integration runs passed.
+- Offline generator/provenance tests reported green after fixing malformed code snippets. No remaining failing test was reported.
 
-Commands reported from the project root:
+## Key files
+
+- `backend/app/config.py`: RAG and embedding settings.
+- `backend/app/db/database.py`: SQLAlchemy engine/session configuration; direct production-session imports remain an audit consideration.
+- `backend/tests/conftest.py`: PostgreSQL test fixtures and database safeguards; current complete content has not been re-audited in this handover.
+- `backend/tests/test_services/test_headline_service.py`: retrieval/ranking tests.
+- `agents/src/agents/generator_agent.py`: both selectors, retrieval strategy, generator integration and provenance.
+- `agents/tests/test_generator_agent.py`: selector, strategy, fallback and provenance tests.
+- `agents/src/agents/tools/database.py`: database-tool retrieval/persistence integration (import path as shown in the supplied generator).
+- `agents/tests/test_tools/test_tool_database.py`: PostgreSQL-backed agent-tool tests and explicit safety guard.
+- `.github/workflows/frontend-tests.ci.yml`: frontend tests.
+- Manual integration GitHub Actions workflow: filename not established in supplied content.
+- `developmentRoadmap.md`: reconcile milestone statuses against verified implementation.
+
+## Database safety: implemented vs still open
+
+### Verified from supplied agent-tool fixture
+
+- Requires explicit `TEST_DATABASE_URL` from the process environment; no fallback to `settings.database_url`.
+- Validates PostgreSQL URL and configured database name `floridaman_test`.
+- Rejects a connection whose configured host/port/database matches the application database URL.
+- Connects and checks `SELECT current_database()` equals `floridaman_test` **before** `Base.metadata.create_all()` and bulk deletion.
+- Patches `db_tools.SessionLocal` to a test-specific session factory and mocks embedding generation.
+- Uses `create_all()` and clears all registered tables before each test; no `drop_all()` appears in the supplied agent-tool fixture.
+- The fixture failed closed when `TEST_DATABASE_URL` was absent; supplying the variable restored green tests.
+
+### Still needs audit
+
+- Review the **actual current** `backend/tests/conftest.py` and all backend/admin session entry points before asserting repository-wide isolation. Earlier reports indicate a strict guard was introduced, but its final content has not been fully inspected here.
+- Ensure direct `SessionLocal`, admin `_DB_SESSION_FACTORY`, background jobs and agent tools cannot bypass test-DB redirection.
+- Table-wide deletes remain destructive **within the test database** and can interfere with concurrent tests. Consider transaction/savepoint isolation only after checking cross-session admin-job behaviour.
+- Prefer a dedicated PostgreSQL test role with no production-database privileges.
+- Verify a fresh test database can be initialised using Alembic migrations and pgvector extension setup; `create_all()` alone does not test migration history.
+- Never log credential-bearing DSNs or use production records as fixtures.
+- Previous pytest-asyncio loop-scope warning is non-blocking; current warning status not rechecked.
+
+## Retrieval contract and caveats
+
+- Semantic retrieval requires a meaningful topic; a generic query such as `Florida man` is not substituted automatically.
+- `rag_enabled` defaults to `False`; semantic mode must be enabled deliberately.
+- Context is capped by `min(settings.rag_max_context_rows, DEFAULT_CONTEXT_ROWS)`, with a minimum of 1 in the supplied implementation. `DEFAULT_CONTEXT_ROWS` is currently 3.
+- `retrieval_strategy` describes the strategy used to select the returned context. A fallback reason explains why recency was chosen.
+- The existing `recent_real_context` provenance field can contain semantic context; name retained for compatibility.
+- The template fallback concerns headline generation and is separate from retrieval fallback; provider and retrieval strategy must not be conflated.
+- No live OpenAI-backed semantic-generation end-to-end result is claimed.
+
+## Verification commands
+
+From project root with the correct virtual environment and an explicitly configured **test-only** database URL:
 
 ```bash
-pytest backend/tests/test_db/test_repositories.py -vv
+python -m py_compile agents/src/agents/generator_agent.py
+python -m py_compile agents/tests/test_generator_agent.py
+python -m pytest agents/tests/test_generator_agent.py -m "not external and not openai" -vv
+python -m pytest agents/tests -m "not external and not openai" -vv
+```
+
+For database-tool tests, configure `TEST_DATABASE_URL` to point **only** to `floridaman_test` and run:
+
+```bash
+python -m pytest agents/tests/test_tools/test_tool_database.py -vv
+```
+
+Historical backend verification:
+
+```bash
+python -m pytest backend/tests/test_db/test_repositories.py -vv
 python -m pytest backend/tests/test_services/test_headline_service.py -vv
 python -m pytest backend/tests/test_routers -vv
 ```
 
-Reported results:
+The commands above are verification recipes, not claims that every command was rerun after the latest provenance edits.
 
-- 5 passed, 1 warning.
-- 6 passed, 1 warning.
-- 19 passed, 1 warning.
-- Earlier smoke retrieval passed against PostgreSQL; no new smoke test result is claimed here.
+## Next deliverable
 
-## Database safeguard audit: findings and priority
+**Phase 4.5 completion gate and transition to RAG quality evaluation.**
 
-### Critical: fail closed before _any_ destructive SQL
+1. Reconcile `developmentRoadmap.md` with the implemented and green-tested retrieval, selector and generator/provenance work.
+2. Add/verify a single offline integration-style generator test that checks selected semantic context flows into the provider call and the _same_ retrieval metadata appears in the final provenance JSON. Existing unit tests alone do not prove this whole path.
+3. Audit any consumer of provenance JSON for exact-key/schema assumptions before treating the additive version-1 payload as stable.
+4. Design a small, repeatable retrieval-quality evaluation set (query, expected real-headline matches, ordering/diversity/fallback outcomes), using real stored data and no invented benchmark results.
+5. Separately, complete the outstanding backend test-DB isolation audit before enabling wider database-backed CI or parallel runs.
+6. When deliberately enabled and budgeted, run a controlled live OpenAI semantic-generation smoke test; keep it outside default offline CI.
 
-The suggested PostgreSQL fixture embeds a test URL and calls `Base.metadata.create_all()` at setup and `Base.metadata.drop_all()` at teardown. The previous SQLite implementation also deletes every table's rows before each test. These actions must NEVER be allowed against `floridaman` or any other non-test database.
+## Status summary
 
-Required safeguards (recommendations; not claimed as applied):
-
-- Require `TEST_DATABASE_URL` explicitly, not a fallback to `settings.database_url` or `DATABASE_URL`.
-- Validate the URL scheme is PostgreSQL and **both** the configured URL database name and the database returned by `SELECT current_database()` equal exactly `floridaman_test`; stop all tests immediately on mismatch. Checking the live database is essential, rather than relying on a variable's name.
-- If test credentials share privileges with production, use a dedicated database role restricted to `floridaman_test` as a second safety boundary.
-- Ensure `drop_all`, `create_all`, per-test bulk deletes and any migrations only occur **after** the guard, including on teardown; avoid `drop_all` entirely until its necessity is established.
-- Do not log raw DSNs containing passwords. Never use production data for fixtures.
-
-### High: isolation between tests
-
-The last known fixture deleted all rows and committed before each test, which works for the observed sequential tests but destroys pre-existing data in the target DB and does not protect against parallel runs or out-of-band connections. A recommended option for single-connection tests is an outer transaction with `join_transaction_mode="create_savepoint"` plus rollback on teardown. This pattern is documented by SQLAlchemy 2.0. It does **not** automatically isolate background threads or new sessions created by admin jobs.
-
-Keep the existing approach until the actual fixture and session usage have been inspected; do not silently substitute a rollback fixture, since `test_admin_run_job_persists_generate_audit` creates a separate session bound to `db_session.bind` and may rely on visibility across sessions.
-
-### High: alternative database entry points
-
-- `backend/app/db/database.py` creates a production engine and `SessionLocal` from `settings.database_url` on import; router tests override FastAPI's `get_db`, but code that directly uses imported `SessionLocal` may bypass that override.
-- `agents/tools/database.py` imports `SessionLocal` directly and constructs its own sessions; agent tool tests require an explicit test-DB override/patch or isolated test configuration.
-- Admin job code has a separate `_DB_SESSION_FACTORY`, patched in one supplied test. Audit every background job path before calling the test suite fully isolated.
-- A safe test run needs both an isolated `db_session` fixture **and** protection against side-channel production sessions.
-
-### Medium: schema preparation and portability
-
-The suggested PostgreSQL fixture used `Base.metadata.create_all()`, not confirmed Alembic migrations. No new application schema migration is required for fixture-only or test-vector changes. Separately verify the existing `migrations/` history can initialise a fresh test database and that pgvector extension creation is handled appropriately. `alembic.ini` points to `migrations/`; absence of `alembic/env.py` is not evidence that `migrations/env.py` is missing.
-
-### Low: warning
-
-Each test run reports one warning; the earlier output identified an unset pytest-asyncio fixture loop scope. Record and address it as configuration tidying, not a retrieval failure.
-
-## Next action (staged, testable)
-
-1. Inspect the **actual current** `backend/tests/conftest.py`, current test database settings, and `backend/app/db/database.py` for guards and cleanup. The post-migration content of `conftest.py` has not yet been provided, so this review is conditional.
-2. Add/verify explicit test-DB URL and live `current_database()` validation **before** any `create_all`, row deletion or `drop_all`. Confirm the guard rejects a URL pointing to `floridaman` without executing destructive SQL.
-3. Audit direct `SessionLocal` and `_DB_SESSION_FACTORY` usage in backend routers and agent tools; choose a per-test isolation strategy that supports background sessions.
-4. Rerun repository, headline service and router suites, then extend testing to agent database-tool paths when safe.
-5. Only once safety is verified, proceed to Phase 4.4 retrieval-quality work and Phase 4.5 semantic-context generator integration.
-
-## Status
-
-**Functional regression: green (30 tests reported). Database isolation safety: not yet verified against the final fixture. No new schema migration needed for the completed work.**
-
-## DB safety review
-
-| Priority    | Finding                                                                            | Status             |
-| ----------- | ---------------------------------------------------------------------------------- | ------------------ |
-| 🔴 Critical | No verified guard preventing tests from targeting production                       | Needs verification |
-| 🔴 Critical | drop_all() and bulk deletion could destroy data if the connection is misconfigured | Needs protection   |
-| 🟠 High     | Tests using separate database sessions may bypass fixture isolation                | Needs inspection   |
-| 🟠 High     | Agent database tools import SessionLocal directly                                  | Needs inspection   |
-| 🟡 Medium   | Test schema created through SQLAlchemy rather than verified Alembic migrations     | Follow-up          |
-| 🟢 Low      | pytest-asyncio configuration warning                                               | Non-blocking       |
-
-## Next step
-
-Implement a strict database guard that:
-
-- Requires an explicit TEST_DATABASE_URL.
-- Checks that the configured database is floridaman_test.
-- Verifies the actual connected PostgreSQL database.
-- Raises an exception before any destructive operations if validation fails.
+**Offline tests: user reports green. Retrieval and generator orchestration: implemented. Provenance metadata: implemented and unit-tested. Live OpenAI semantic generation: not yet verified. Database isolation: agent-tool guard inspected; repository-wide audit remains open. No new application schema migration required for the completed generator changes.**

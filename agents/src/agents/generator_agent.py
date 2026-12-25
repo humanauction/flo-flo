@@ -4,7 +4,7 @@ import logging
 import re
 import threading
 from collections.abc import Callable
-from typing import Annotated, Any, Protocol
+from typing import Annotated, Any, Protocol, Literal, TypedDict
 
 from autogen_agentchat.agents import AssistantAgent
 from autogen_core.models import SystemMessage, UserMessage
@@ -39,6 +39,22 @@ OPENAI_PROVIDER_TIMEOUT_SECONDS = 12.0
 DEFAULT_CONTEXT_ROWS = 3
 PROVENANCE_SCHEMA_VERSION = 1
 MAX_CONTEXT_CANDIDATES = 12
+
+RetrievalStrategy = Literal["semantic", "recency"]
+
+FallbackReason = Literal[
+    "semantic_no_results",
+    "semantic_error",
+    "topic_not_provided",
+    "rag_disabled",
+]
+
+
+class GenerationContextResult(TypedDict):
+    context: list[dict[str, Any]]
+    retrieval_strategy: RetrievalStrategy
+    retrieval_query: str | None
+    retrieval_fallback_reason: FallbackReason | None
 
 
 def _template_provider(count: int) -> list[str]:
@@ -301,20 +317,15 @@ def _get_similar_real_context(
 
     from agents.tools.database import get_similar_real_headline_context
 
-    try:
-        rows = get_similar_real_headline_context(
-            text=text,
-            limit=limit,
-        )
-    except Exception as exc:
-        logger.warning(
-            "Semantic real context fetch failed: %s",
-            exc,
-        )
-        return []
+    rows = get_similar_real_headline_context(
+        text=text,
+        limit=limit,
+    )
 
     if not isinstance(rows, list):
-        return []
+        raise TypeError(
+            "Semantic retrieval returned an invalid response"
+        )
 
     return [
         row for row in rows
@@ -497,13 +508,13 @@ def _select_relevance_context(
 def _get_generation_context(
     *,
     topic: str | None = None,
-) -> list[dict[str, Any]]:
+) -> GenerationContextResult:
     """
-    Select generation context using semantic retrieval when enabled.
+    Retrieve generation context and record the selected strategy.
 
-    Falls back to recency when semantic retrieval is unavailable.
+    Semantic retrieval is used when RAG is enabled and a
+    non-empty topic is supplied. Otherwise, use recency.
     """
-
     from app.config import settings
 
     context_cap = max(
@@ -517,33 +528,62 @@ def _get_generation_context(
         else ""
     )
 
-    if settings.rag_enabled and cleaned_topic:
-        candidates = _get_similar_real_context(
-            text=cleaned_topic,
-            limit=settings.rag_top_k,
-        )
+    fallback_reason: FallbackReason | None = None
 
-        selected = _select_relevance_context(
-            candidates,
-            cap=context_cap,
-        )
+    if not settings.rag_enabled:
+        fallback_reason = "rag_disabled"
 
-        if selected:
-            return selected
+    elif not cleaned_topic:
+        fallback_reason = "topic_not_provided"
 
-        logger.info(
-            "Semantic retrieval returned no usable context; "
-            "falling back to recency."
-        )
+    else:
+        try:
+            candidates = _get_similar_real_context(
+                text=cleaned_topic,
+                limit=settings.rag_top_k,
+            )
+
+            selected = _select_relevance_context(
+                candidates,
+                cap=context_cap,
+            )
+
+            if selected:
+                return {
+                    "context": selected,
+                    "retrieval_strategy": "semantic",
+                    "retrieval_query": cleaned_topic,
+                    "retrieval_fallback_reason": None,
+                }
+
+            fallback_reason = "semantic_no_results"
+
+        except Exception as exc:
+            logger.warning(
+                "Semantic retrieval failed; falling back to recency: %s",
+                exc,
+            )
+            fallback_reason = "semantic_error"
 
     candidates = _get_recent_real_context(
         limit=MAX_CONTEXT_CANDIDATES,
     )
 
-    return _select_deterministic_context(
+    selected = _select_deterministic_context(
         candidates,
         cap=context_cap,
     )
+
+    return {
+        "context": selected,
+        "retrieval_strategy": "recency",
+        "retrieval_query": (
+            cleaned_topic
+            if settings.rag_enabled and cleaned_topic
+            else None
+        ),
+        "retrieval_fallback_reason": fallback_reason,
+    }
 
 
 def _compact_context_rows(
@@ -577,14 +617,21 @@ def _build_provenance_payload(
     provider: str,
     requested_count: int,
     recent_real_context: list[dict[str, Any]],
+    retrieval_strategy: RetrievalStrategy = "recency",
+    retrieval_query: str | None = None,
+    retrieval_fallback_reason: FallbackReason | None = None,
 ) -> dict[str, Any]:
     compact_rows = _compact_context_rows(recent_real_context)
+
     return {
         "schema_version": PROVENANCE_SCHEMA_VERSION,
         "provider": provider,
         "requested_count": requested_count,
         "recent_real_context_count": len(compact_rows),
         "recent_real_context": compact_rows,
+        "retrieval_strategy": retrieval_strategy,
+        "retrieval_query": retrieval_query,
+        "retrieval_fallback_reason": retrieval_fallback_reason,
     }
 
 
@@ -594,14 +641,30 @@ def _append_provenance_to_summary(
     provider: str,
     requested_count: int,
     recent_real_context: list[dict[str, Any]],
+    retrieval_strategy: RetrievalStrategy = "recency",
+    retrieval_query: str | None = None,
+    retrieval_fallback_reason: FallbackReason | None = None,
 ) -> str:
     payload = _build_provenance_payload(
         provider=provider,
         requested_count=requested_count,
         recent_real_context=recent_real_context,
+        retrieval_strategy=retrieval_strategy,
+        retrieval_query=retrieval_query,
+        retrieval_fallback_reason=retrieval_fallback_reason,
     )
-    payload_json = json.dumps(payload, ensure_ascii=True, sort_keys=True)
-    return f"{summary}\nProvider: {provider}\nProvenance: {payload_json}"
+
+    payload_json = json.dumps(
+        payload,
+        ensure_ascii=True,
+        sort_keys=True,
+    )
+
+    return (
+        f"{summary}\n"
+        f"Provider: {provider}\n"
+        f"Provenance: {payload_json}"
+    )
 
 
 def create_generator_agent() -> AssistantAgent:
@@ -632,9 +695,9 @@ def create_generator_agent() -> AssistantAgent:
             provider = _OPENAI_PROVIDER
             raw_headlines: list[str] = []
 
-            recent_real_context = _get_generation_context(
-                topic=topic,
-            )
+            retrieval = _get_generation_context(topic=topic)
+
+            recent_real_context = retrieval["context"]
 
             try:
                 raw_headlines = _run_coro_blocking(
@@ -668,6 +731,11 @@ def create_generator_agent() -> AssistantAgent:
                 provider=provider,
                 requested_count=count,
                 recent_real_context=recent_real_context,
+                retrieval_strategy=retrieval["retrieval_strategy"],
+                retrieval_query=retrieval["retrieval_query"],
+                retrieval_fallback_reason=retrieval[
+                    "retrieval_fallback_reason"
+                ],
             )
 
         except Exception as e:

@@ -499,7 +499,7 @@ def test_generation_context_uses_recency_when_rag_disabled(
         topic="alligator",
     )
 
-    assert result[0]["headline_id"] == 1
+    assert result["context"][0]["headline_id"] == 1
 
 
 # Test Semantic retrieval enabled
@@ -548,10 +548,11 @@ def test_generation_context_uses_semantic_when_enabled(
         topic="alligator",
     )
 
-    assert [row["headline_id"] for row in result] == [
-        10,
-        11,
-    ]
+    assert result["context"][0]["headline_id"] == 10
+    assert result["context"][1]["headline_id"] == 11
+    assert result["retrieval_strategy"] == "semantic"
+    assert result["retrieval_query"] == "alligator"
+    assert result["retrieval_fallback_reason"] is None
 
 
 # Test Fallback when semantic retrieval is empty
@@ -588,7 +589,7 @@ def test_generation_context_falls_back_to_recency(
         topic="submarine",
     )
 
-    assert result[0]["headline_id"] == 20
+    assert result["context"][0]["headline_id"] == 20
 
 
 # Test Count-only compatibility
@@ -617,4 +618,92 @@ def test_generation_context_without_topic_uses_recency(
 
     result = generator_agent._get_generation_context()
 
-    assert result[0]["headline_id"] == 30
+    assert result["context"][0]["headline_id"] == 30
+
+
+def test_generation_context_semantic_no_results(monkeypatch):
+    from agents import generator_agent
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "rag_enabled", True)
+
+    monkeypatch.setattr(
+        generator_agent,
+        "_get_similar_real_context",
+        lambda text, limit: [],
+    )
+
+    monkeypatch.setattr(
+        generator_agent,
+        "_get_recent_real_context",
+        lambda limit: [],
+    )
+
+    result = generator_agent._get_generation_context(
+        topic="alligator",
+    )
+
+    assert result["context"] == []
+    assert result["retrieval_strategy"] == "recency"
+    assert result["retrieval_query"] == "alligator"
+    assert (
+        result["retrieval_fallback_reason"]
+        == "semantic_no_results"
+    )
+
+
+def test_generation_context_semantic_error(monkeypatch):
+    from agents import generator_agent
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "rag_enabled", True)
+
+    def failing_retrieval(text: str, limit: int):
+        raise RuntimeError("Simulated retrieval failure")
+
+    monkeypatch.setattr(
+        generator_agent,
+        "_get_similar_real_context",
+        failing_retrieval,
+    )
+
+    monkeypatch.setattr(
+        generator_agent,
+        "_get_recent_real_context",
+        lambda limit: [],
+    )
+
+    result = generator_agent._get_generation_context(
+        topic="alligator",
+    )
+
+    assert result["context"] == []
+    assert result["retrieval_strategy"] == "recency"
+    assert result["retrieval_query"] == "alligator"
+    assert (
+        result["retrieval_fallback_reason"]
+        == "semantic_error"
+    )
+
+
+def test_provenance_includes_retrieval_metadata():
+    from agents.generator_agent import _build_provenance_payload
+
+    payload = _build_provenance_payload(
+        provider="openai_primary",
+        requested_count=5,
+        recent_real_context=[],
+        retrieval_strategy="semantic",
+        retrieval_query="alligator",
+        retrieval_fallback_reason=None,
+    )
+
+    assert payload["schema_version"] == 1
+    assert payload["provider"] == "openai_primary"
+    assert payload["requested_count"] == 5
+    assert payload["recent_real_context"] == []
+    assert payload["recent_real_context_count"] == 0
+
+    assert payload["retrieval_strategy"] == "semantic"
+    assert payload["retrieval_query"] == "alligator"
+    assert payload["retrieval_fallback_reason"] is None
