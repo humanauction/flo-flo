@@ -131,6 +131,17 @@ The commands above are verification recipes, not claims that every command was r
 
 ## Next deliverable
 
+Extend or confirm working agents/tests/test_generator_agent.py with:
+
+[ ] test_provenance_semantic_success
+[ ] test_provenance_semantic_no_results
+[ ] test_provenance_semantic_error
+[ ] test_provenance_rag_disabled
+[ ] test_provenance_topic_not_provided
+[ ] test_provenance_preserves_existing_context
+
+All six should be offline tests using monkeypatching.
+
 **Phase 4.5 completion gate and transition to RAG quality evaluation.**
 
 1. Reconcile `developmentRoadmap.md` with the implemented and green-tested retrieval, selector and generator/provenance work.
