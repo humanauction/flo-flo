@@ -5,6 +5,9 @@ import pytest
 from types import SimpleNamespace
 import copy
 from agents.generator_agent import _select_relevance_context
+from agents import generator_agent
+from app.config import settings
+import asyncio
 
 
 def _has_real_openai_key() -> bool:
@@ -707,3 +710,407 @@ def test_provenance_includes_retrieval_metadata():
     assert payload["retrieval_strategy"] == "semantic"
     assert payload["retrieval_query"] == "alligator"
     assert payload["retrieval_fallback_reason"] is None
+
+
+@pytest.fixture
+def offline_generator(monkeypatch):
+    """
+    Capture the generator tool without constructing a real
+    AutoGen agent or making external API/database calls.
+
+    Exercise retrieval selection, provider invocation,
+    and final provenance assembly.
+    """
+
+    captured = {}
+
+    class FakeAssistantAgent:
+        def __init__(self, **kwargs):
+            captured["tools"] = kwargs["tools"]
+
+    monkeypatch.setattr(
+        generator_agent,
+        "AssistantAgent",
+        FakeAssistantAgent,
+    )
+
+    monkeypatch.setattr(
+        generator_agent,
+        "_build_model_client",
+        lambda: object(),
+    )
+
+    monkeypatch.setattr(
+        generator_agent,
+        "_get_db_stats_tool",
+        lambda: lambda: "Offline database stats",
+    )
+
+    async def fake_openai_provider(
+        model_client,
+        count,
+        recent_real_context=None,
+    ):
+        captured["provider_context"] = recent_real_context
+        captured["provider_count"] = count
+
+        return [
+            f"Florida man invents unusual garden machine {index}"
+            for index in range(count)
+        ]
+
+    monkeypatch.setattr(
+        generator_agent,
+        "_openai_provider",
+        fake_openai_provider,
+    )
+
+    monkeypatch.setattr(
+        generator_agent,
+        "_run_coro_blocking",
+        lambda coro: asyncio.run(coro),
+    )
+
+    def fake_generate_sync(
+        count,
+        *,
+        headline_provider,
+        max_count,
+        **kwargs,
+    ):
+        headlines = headline_provider(count)
+
+        captured["generated_headlines"] = headlines
+
+        return (
+            f"Generated {len(headlines)} fake headlines "
+            f"(requested {count})"
+        )
+
+    monkeypatch.setattr(
+        generator_agent,
+        "generate_fake_headlines_sync",
+        fake_generate_sync,
+    )
+
+    agent = generator_agent.create_generator_agent()
+
+    tools = captured["tools"]
+
+    generate_tool = next(
+        tool
+        for tool in tools
+        if tool.__name__ == "generate_fake_headlines"
+    )
+
+    def run(
+        *,
+        topic=None,
+        count=2,
+    ):
+        result = generate_tool(
+            count=count,
+            topic=topic,
+        )
+
+        marker = "Provenance: "
+
+        assert marker in result
+
+        provenance_json = result.split(marker, 1)[1]
+
+        provenance = json.loads(provenance_json)
+
+        return result, provenance
+
+    return SimpleNamespace(
+        run=run,
+        captured=captured,
+    )
+
+
+SEMANTIC_CONTEXT = [
+    {
+        "headline_id": 101,
+        "text": "Florida man rescues alligator from swimming pool",
+        "source_url": "https://a.example/story",
+        "created_at": "2026-04-16T10:00:00+00:00",
+    },
+    {
+        "headline_id": 102,
+        "text": "Florida man opens unusual reptile sanctuary",
+        "source_url": "https://b.example/story",
+        "created_at": "2026-04-15T10:00:00+00:00",
+    },
+]
+
+RECENCY_CONTEXT = [
+    {
+        "headline_id": 201,
+        "text": "Florida man builds backyard submarine",
+        "source_url": "https://c.example/story",
+        "created_at": "2026-04-17T10:00:00+00:00",
+    },
+]
+
+
+# Test 1: Semantic success
+def test_provenance_semantic_success(
+    monkeypatch,
+    offline_generator,
+):
+    monkeypatch.setattr(settings, "rag_enabled", True)
+    monkeypatch.setattr(settings, "rag_top_k", 8)
+
+    def fake_semantic(text, limit):
+        assert text == "alligator"
+        assert limit == 8
+        return SEMANTIC_CONTEXT
+
+    monkeypatch.setattr(
+        generator_agent,
+        "_get_similar_real_context",
+        fake_semantic,
+    )
+
+    def unexpected_recency(limit):
+        raise AssertionError(
+            "Recency retrieval must not run"
+        )
+
+    monkeypatch.setattr(
+        generator_agent,
+        "_get_recent_real_context",
+        unexpected_recency,
+    )
+
+    summary, provenance = offline_generator.run(
+        topic="alligator",
+    )
+
+    assert provenance["retrieval_strategy"] == "semantic"
+    assert provenance["retrieval_query"] == "alligator"
+    assert provenance["retrieval_fallback_reason"] is None
+
+    assert [
+        row["headline_id"]
+        for row in provenance["recent_real_context"]
+    ] == [101, 102]
+
+    assert (
+        offline_generator.captured["provider_context"]
+        == provenance["recent_real_context"]
+    )
+
+    assert "Provider: openai_primary" in summary
+
+
+# Test 2: Semantic retrieval returns nothing
+def test_provenance_semantic_no_results(
+    monkeypatch,
+    offline_generator,
+):
+    monkeypatch.setattr(settings, "rag_enabled", True)
+
+    monkeypatch.setattr(
+        generator_agent,
+        "_get_similar_real_context",
+        lambda text, limit: [],
+    )
+
+    monkeypatch.setattr(
+        generator_agent,
+        "_get_recent_real_context",
+        lambda limit: RECENCY_CONTEXT,
+    )
+
+    _, provenance = offline_generator.run(
+        topic="alligator",
+    )
+
+    assert provenance["retrieval_strategy"] == "recency"
+    assert provenance["retrieval_query"] == "alligator"
+
+    assert (
+        provenance["retrieval_fallback_reason"]
+        == "semantic_no_results"
+    )
+
+    assert (
+        provenance["recent_real_context"][0]["headline_id"]
+        == 201
+    )
+
+    assert (
+        offline_generator.captured["provider_context"]
+        == provenance["recent_real_context"]
+    )
+
+
+# Test 3: Semantic retrieval raises an exception
+def test_provenance_semantic_error(
+    monkeypatch,
+    offline_generator,
+):
+    monkeypatch.setattr(settings, "rag_enabled", True)
+
+    def failing_semantic(text, limit):
+        raise RuntimeError("Simulated retrieval failure")
+
+    monkeypatch.setattr(
+        generator_agent,
+        "_get_similar_real_context",
+        failing_semantic,
+    )
+
+    monkeypatch.setattr(
+        generator_agent,
+        "_get_recent_real_context",
+        lambda limit: RECENCY_CONTEXT,
+    )
+
+    _, provenance = offline_generator.run(
+        topic="alligator",
+    )
+
+    assert provenance["retrieval_strategy"] == "recency"
+    assert provenance["retrieval_query"] == "alligator"
+
+    assert (
+        provenance["retrieval_fallback_reason"]
+        == "semantic_error"
+    )
+
+    assert (
+        provenance["recent_real_context"][0]["headline_id"]
+        == 201
+    )
+
+    assert (
+        offline_generator.captured["provider_context"]
+        == provenance["recent_real_context"]
+    )
+
+
+# Test 4: RAG disabled
+def test_provenance_rag_disabled(
+    monkeypatch,
+    offline_generator,
+):
+    monkeypatch.setattr(settings, "rag_enabled", False)
+
+    def unexpected_semantic(text, limit):
+        raise AssertionError(
+            "Semantic retrieval must not run"
+        )
+
+    monkeypatch.setattr(
+        generator_agent,
+        "_get_similar_real_context",
+        unexpected_semantic,
+    )
+
+    monkeypatch.setattr(
+        generator_agent,
+        "_get_recent_real_context",
+        lambda limit: RECENCY_CONTEXT,
+    )
+
+    _, provenance = offline_generator.run(
+        topic="alligator",
+    )
+
+    assert provenance["retrieval_strategy"] == "recency"
+    assert provenance["retrieval_query"] is None
+
+    assert (
+        provenance["retrieval_fallback_reason"]
+        == "rag_disabled"
+    )
+
+    assert (
+        provenance["recent_real_context"][0]["headline_id"]
+        == 201
+    )
+
+
+# Test 5: No topic supplied
+def test_provenance_topic_not_provided(
+    monkeypatch,
+    offline_generator,
+):
+    monkeypatch.setattr(settings, "rag_enabled", True)
+
+    def unexpected_semantic(text, limit):
+        raise AssertionError(
+            "Semantic retrieval must not run without a topic"
+        )
+
+    monkeypatch.setattr(
+        generator_agent,
+        "_get_similar_real_context",
+        unexpected_semantic,
+    )
+
+    monkeypatch.setattr(
+        generator_agent,
+        "_get_recent_real_context",
+        lambda limit: RECENCY_CONTEXT,
+    )
+
+    _, provenance = offline_generator.run()
+
+    assert provenance["retrieval_strategy"] == "recency"
+    assert provenance["retrieval_query"] is None
+
+    assert (
+        provenance["retrieval_fallback_reason"]
+        == "topic_not_provided"
+    )
+    assert (
+        provenance["recent_real_context"][0]["headline_id"]
+        == 201
+    )
+
+
+# Test 6: Preserve existing provenance fields
+def test_provenance_preserves_existing_context(
+    monkeypatch,
+    offline_generator,
+):
+    monkeypatch.setattr(settings, "rag_enabled", True)
+    monkeypatch.setattr(
+        generator_agent,
+        "_get_similar_real_context",
+        lambda text, limit: SEMANTIC_CONTEXT,
+    )
+
+    _, provenance = offline_generator.run(
+        topic="alligator",
+        count=2,
+    )
+
+    assert provenance["schema_version"] == 1
+    assert provenance["provider"] == "openai_primary"
+    assert provenance["requested_count"] == 2
+
+    assert provenance["recent_real_context_count"] == 2
+
+    assert len(provenance["recent_real_context"]) == 2
+
+    required_fields = {
+        "headline_id",
+        "text",
+        "source_url",
+        "created_at",
+    }
+
+    for row in provenance["recent_real_context"]:
+        assert required_fields.issubset(row.keys())
+
+    assert (
+        offline_generator.captured["provider_context"]
+        == provenance["recent_real_context"]
+    )
+
+    assert offline_generator.captured["provider_count"] == 2

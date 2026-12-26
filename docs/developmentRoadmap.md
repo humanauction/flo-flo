@@ -93,19 +93,19 @@ Goal: replace recency-based context selection with semantic retrieval.
 [x] top-k retrieval selection
 [x] retrieval tests
 
-### 4.4 Retrieval Quality 🚧
+### 4.4 Retrieval Quality
 
 [x] source diversity filtering
 [x] duplicate suppression
 [x] retrieval diagnostics
 [x] similarity threshold tuning
 
-### 4.5 Generator Integration 🚧
+### 4.5 Generator Integration
 
-[ ] retrieval-driven context selection
-[ ] provenance enrichment
-[ ] retrieval effectiveness validation
-[ ] coexistence testing with current recency strategy
+[x] retrieval-driven context selection
+[x] provenance enrichment
+[x] retrieval effectiveness validation
+[x] coexistence testing with current recency strategy
 
 ### 4.6 Operational Controls 🚧
 

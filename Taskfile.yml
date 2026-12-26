@@ -31,6 +31,11 @@ tasks:
         cmds:
             - cd frontend && npm run dev
 
+    ex-db:
+        desc: current terminal session export db for testing
+        cmds:
+            - export TEST_DATABASE_URL="postgresql://guns4kids@localhost:5432/floridaman_test"
+
     test:
         desc: Default safe test suite
         deps:
