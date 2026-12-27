@@ -1,0 +1,30 @@
+{
+    "version": 1,
+    "corpus_id": "flo-flo-pilot-v1",
+    "headlines": [
+        {
+            "eval_id": "h001",
+            "text": "Florida man charged after alligator was tossed into Wendy's drive-through",
+            "source_url": "https://www.wusf.org/news/2016-02-10/fries-with-that-florida-man-accused-of-tossing-gator-at-drive-thru",
+            "is_real": true
+        },
+        {
+            "eval_id": "h002",
+            "text": "Florida teenager charged following filmed incident involving a baby alligator and a drink",
+            "source_url": "https://www.nbcwashington.com/news/national-international/florida-teen-charged-after-using-baby-alligator-in-drinking-stunt-caught-on-viral-video/3376694/",
+            "is_real": true
+        },
+        {
+            "eval_id": "h003",
+            "text": "Florida man arrested following incident involving a flamingo at Busch Gardens",
+            "source_url": "https://www.foxnews.com/us/man-arrested-after-attack-on-busch-gardens-flamingo-forces-vets-to-euthanize-bird",
+            "is_real": true
+        },
+        {
+            "eval_id": "h004",
+            "text": "Florida man convicted after stealing a deputy's patrol car in Key Largo",
+            "source_url": "https://www.nbcmiami.com/news/local/authorities-search-for-florida-attempted-murder-suspect-who-did-not-appear-at-trial/3868110/",
+            "is_real": true
+        }
+    ]
+}
