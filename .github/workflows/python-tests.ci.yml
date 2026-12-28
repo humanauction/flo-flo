@@ -134,8 +134,16 @@ jobs:
               run: |
                   python -m pip install --upgrade pip
                   pip install -r ../backend/requirements.txt
+                  pip install -r ../backend
                   pip install -e .
                   pip install pytest pytest-asyncio
+
+            - name: Verify package imports
+              run: |
+                  python --version
+                  python -m pip --version
+                  python -c "import app.config; print(app.config.__file__)"
+                  python -c "import agents.generator_agent; print('Agent import OK')"
 
             - name: Enable pgvector
               run: |
@@ -152,4 +160,4 @@ jobs:
                   PY
 
             - name: Run agent offline tests
-              run: pytest -v -m "not external and not openai"
+              run: python -m pytest -v -m "not external and not openai"
