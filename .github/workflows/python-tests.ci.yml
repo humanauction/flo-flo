@@ -99,6 +99,7 @@ jobs:
                 working-directory: agents
 
         env:
+            PYTHONPATH: ${{ github.workspace }}/backend:${{ github.workspace }}/agents/src
             # Separate test database
             TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/floridaman_test
 
