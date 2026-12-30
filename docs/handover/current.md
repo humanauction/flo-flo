@@ -2,46 +2,37 @@
 
 ## Updated
 
-Following completion of Phase 4.5 offline integration tests and preparation of Phase 4.6 retrieval evaluation. Exact timestamp not recorded.
+Following the first successful Phase 4.6 pgvector retrieval baseline. Exact session timestamp not recorded.
 
 ## Owner/session
 
-HA / Flo-Flo PostgreSQL RAG, generator integration, provenance and retrieval evaluation.
+HA / Flo-Flo PostgreSQL RAG, generator integration, provenance, evaluation and CI.
 
 ## Objective
 
-Build verifiable PostgreSQL/pgvector retrieval and generator context selection, then establish a repeatable retrieval-quality baseline without routine OpenAI calls.
+Establish a reproducible retrieval-quality baseline for the PostgreSQL/pgvector RAG workflow, keeping routine tests offline and test/evaluation databases separate from the application database.
 
 ## Status
 
 - **Phase 4.3: complete and tested.** PostgreSQL/pgvector retrieval, 1536-dimensional embeddings, cosine-distance ranking and real-only filtering.
-- **Phase 4.4: complete and tested.** Relevance selector, duplicate filtering and source diversity; five selector tests passed.
-- **Phase 4.5: offline integration complete.** Optional topic-driven semantic retrieval, recency fallback, provenance strategy/query/fallback metadata; all six new generator orchestration/provenance tests reported green. Live OpenAI semantic generation not yet verified.
-- **Phase 4.6: Step 1 supplied.** Pure offline metrics module and tests; 13 tests passed in an isolated check, not yet confirmed in the user's repository.
-- OpenAI-marked tests remain excluded from routine offline CI. No new application schema migration required for these milestones.
+- **Phase 4.4: complete and tested.** Recency and relevance selectors, deduplication and source diversity; five relevance-selector tests passed.
+- **Phase 4.5: offline integration complete.** Optional topic-driven semantic retrieval, recency fallback and provenance metadata. Six generator orchestration/provenance integration tests passed. Live OpenAI generation with semantic context has not been verified.
+- **Phase 4.6: engineering baseline captured.** Fixed pilot corpus, frozen embeddings, isolated evaluation DB, guarded loader and read-only pgvector runner all worked. Mean Precision@8 = 0.15, Recall@8 = 1.0, MRR@8 = 1.0 over five queries and four headlines. Relevance labels remain provisional.
+- **Offline CI:** user reported fixed and green; OpenAI-marked tests excluded from routine runs.
 
-## Completed: PostgreSQL retrieval
+## Completed: PostgreSQL retrieval and generator
 
-- `HeadlineRepository.get_similar_real_headlines(query_embedding, limit)` returns `list[Headline]`, filters to real headlines with embeddings, ranks by pgvector cosine distance and caps the limit at 20.
-- `HeadlineService.get_similar_real_headline_context(text, limit)` embeds the query and produces context payloads.
-- Agent database tools expose recent-real and semantic context retrieval.
-- Historical PostgreSQL-backed results: repository 5 passed, headline service 6 passed, router tests 19 passed (30 across distinct suites; not a full-suite count).
-- Earlier embedding/retrieval smoke tests succeeded.
-
-## Completed: retrieval selection and generator
-
-- `_select_deterministic_context()` remains the recency selector.
-- `_select_relevance_context()` accepts similarity-ranked candidates, filters invalid/duplicate text, prioritises source diversity and fills remaining capacity in input order. Source diversity can change strict score order.
+- `HeadlineRepository.get_similar_real_headlines(query_embedding, limit)` returns `list[Headline]`, filters to real embedded headlines, ranks by cosine distance and caps the limit at 20.
+- `HeadlineService.get_similar_real_headline_context(text, limit)` embeds a query and converts retrieved rows into context payloads.
+- `_select_deterministic_context()` selects recency context; `_select_relevance_context()` preserves candidate similarity order subject to source-diversity selection and duplicate filtering.
 - `generate_fake_headlines(count=5, topic=None)` retains count-only compatibility.
-- `settings.rag_enabled=False`, `rag_top_k=8`, `rag_max_context_rows=3`; semantic retrieval runs only when enabled and a non-empty topic is supplied.
-- Missing topic, disabled RAG, semantic errors or empty semantic results use recency context.
-- `_get_generation_context()` returns typed `context`, `retrieval_strategy`, `retrieval_query`, `retrieval_fallback_reason`.
-- Fallback reasons: `rag_disabled`, `topic_not_provided`, `semantic_no_results`, `semantic_error`; successful semantic retrieval uses `None`.
-- Provenance retains `recent_real_context` and its count, adds retrieval metadata, and remains `PROVENANCE_SCHEMA_VERSION = 1` pending strict-consumer compatibility audit.
-- Headline-generation provider fallback (OpenAI to templates) is separate from retrieval fallback.
-- The OpenAI prompt's description of context was recommended for wording cleanup; application of that cosmetic edit is not verified.
+- `settings.rag_enabled=False`, `rag_top_k=8`, `rag_max_context_rows=3`; semantic retrieval runs when enabled with a nonblank topic, otherwise recency is used.
+- `_get_generation_context()` returns `context`, `retrieval_strategy`, `retrieval_query`, `retrieval_fallback_reason`.
+- Fallback reasons: `rag_disabled`, `topic_not_provided`, `semantic_no_results`, `semantic_error`; successful semantic retrieval records `None`.
+- Existing provenance fields, including `recent_real_context`, remain; retrieval metadata was added under `PROVENANCE_SCHEMA_VERSION = 1`. Strict downstream schema consumers still need checking.
+- Provider fallback (OpenAI to templates) is distinct from retrieval fallback.
 
-### Offline Phase 4.5 tests reported passing
+### Phase 4.5 offline integration tests passed
 
 - `test_provenance_semantic_success`
 - `test_provenance_semantic_no_results`
@@ -50,95 +41,125 @@ Build verifiable PostgreSQL/pgvector retrieval and generator context selection, 
 - `test_provenance_topic_not_provided`
 - `test_provenance_preserves_existing_context`
 
-These test the generator tool through mocked provider, retrieval and persistence boundaries. They do not establish live OpenAI or PostgreSQL end-to-end quality.
+These exercise the generator orchestration through mocked retrieval, provider and persistence boundaries. They do not demonstrate a live OpenAI end-to-end run.
 
-## CI and test setup
+## Test and CI history
 
-- User reports all current offline tests green; added a Taskfile command for repeatable test DB environment setup.
-- `TEST_DATABASE_URL` is intentionally required explicitly; do not fall back to the application `DATABASE_URL` or persist it unnecessarily in shell profiles.
+- Historical PostgreSQL-backed results: repository 5 passed, headline service 6 passed, routers 19 passed; 30 across distinct suites, not a complete-suite count.
 - Frontend Jest last reported: 2 suites, 8 tests passed, 63.09% line coverage.
-- Manual integration workflow offers `external`, `openai` and `all` selections; no live integration success is claimed.
+- Offline retrieval metric tests: 13 passed in isolated execution; user later confirmed local tests green.
+- Evaluation dataset validator tests: 18 passed in isolated execution; user confirmed local tests green.
+- Corpus loader offline safety tests: user confirmed green.
+- Agents CI import failure (`ModuleNotFoundError: app`) was resolved by installing the sibling backend package in the agents job; keep package installation rather than depending only on `PYTHONPATH`.
+- User added a Taskfile command for process-scoped `TEST_DATABASE_URL` when running database-backed tests.
+- Manual integration workflow supports `external`, `openai` and `all`; no live integration success is claimed.
 
-## Database safeguards: verified from supplied source
+## Phase 4.6: fixed evaluation corpus and baseline
 
-- Current `backend/tests/conftest.py` requires `TEST_DATABASE_URL`, validates PostgreSQL and configured database `floridaman_test`, compares against production URL, and checks live `SELECT current_database()` before `create_all()` or table deletion.
-- Backend `db_engine` fixture uses `create_all()` but no automatic `drop_all()`; `db_session` clears all registered tables before each test and commits.
-- Backend `client` fixture overrides FastAPI `get_db` and patches admin `_DB_SESSION_FACTORY` to a test-specific sessionmaker.
-- Supplied agent-tool fixture separately validates test DB identity, patches `db_tools.SessionLocal`, mocks embedding generation and clears registered test tables.
-- These guards were inspected from user-supplied code; a complete audit of all direct production-engine/session imports and background paths is still outstanding.
+### Versioned data and tooling
 
-### Remaining database safety work
+- `backend/tests/fixtures/retrieval_eval_corpus.json`: four source-backed, paraphrased real-headline records with stable `eval_id` values.
+- `backend/tests/fixtures/retrieval_eval_cases.json`: five queries and provisional editorial relevance labels.
+- `backend/tests/fixtures/retrieval_eval_embeddings.json`: frozen 1536-dimensional vectors, model `text-embedding-3-small`; **do not overwrite or regenerate** for this baseline.
+- `backend/app/services/retrieval_eval_dataset.py`: validates version, corpus IDs, source URLs, unique IDs and relevance references.
+- `backend/app/services/retrieval_evaluation.py`: pure Precision@k, Recall@k, reciprocal-rank and macro aggregation metrics.
+- `backend/scripts/freeze_retrieval_embeddings.py`: one-time, potentially billable embedding snapshot generator.
+- `backend/scripts/load_retrieval_eval_corpus.py`: guarded loader restricted to `floridaman_eval`, validates snapshot, refuses nonempty headline tables, inserts in a transaction.
+- `backend/scripts/evaluate_retrieval.py`: read-only pgvector runner, verifies database identity and frozen embeddings, prints metrics JSON.
+- **Baseline artifact:** `backend/tests/fixtures/retrieval_eval_baseline_v1.json` (supplied with this handover).
 
-- Check direct `SessionLocal`, admin/background sessions and any other entry points for bypasses.
-- Test-wide deletion is destructive within `floridaman_test` and unsafe for parallel tests or pre-existing test data; assess isolation strategy against cross-session admin tests before changing it.
-- Prefer a dedicated test PostgreSQL role with no production privileges.
-- Verify fresh DB creation through Alembic migrations and pgvector extension setup; `create_all()` does not validate migrations.
-- Avoid printing password-bearing DSNs or using production data.
-- Earlier pytest-asyncio loop-scope warning is non-blocking; latest status unknown.
+### Verified database provisioning
 
-## Phase 4.6: repeatable retrieval-quality evaluation
+- Local `psql` client: PostgreSQL **18.7 (Homebrew)**; server accepted connections on localhost:5432.
+- Database `floridaman_eval` created and connected as `guns4kids`.
+- pgvector extension installed: **0.8.7**.
+- Alembic migrations applied successfully: `18a6bfb4fa39` initial schema, `9f2b4a7d1c0e` generation audits, `af06c5742fe2` RAG embeddings; `af06c5742fe2 (head)` confirmed.
+- Tables present: `alembic_version`, `generation_audits`, `headlines`, `token_usage`.
+- Headline count before loading: 0.
+- Guarded loader reported `Loaded 4 evaluation headlines into floridaman_eval`.
+- Post-load: four real records, IDs 1–4, embedding model `text-embedding-3-small`, and all four embeddings non-null.
 
-### Step 1: pure offline metrics (new files supplied)
+### First retrieval baseline: reported results
 
-- `backend/app/services/retrieval_evaluation.py`: Precision@k, Recall@k, reciprocal rank truncated at k, and macro-averaged dataset summary.
-- `backend/tests/test_services/test_retrieval_evaluation.py`: synthetic arithmetic and input-validation tests; **13 passed in an isolated Python/pytest check**, with one unrelated pytest plugin deprecation warning. These are _not_ measured RAG quality scores.
-- The module rejects empty relevance labels for recall, duplicate IDs, invalid k and duplicate query IDs. It requires at least one evaluation case.
-- Neither file needs PostgreSQL or OpenAI, nor a new fixtures directory.
+- Corpus ID: `flo-flo-pilot-v1`
+- Corpus SHA-256: `949bd5ea9b7b68b75d5a7f061c51c2f17a153fc2471f479f14e46d1b78434e8e`
+- Cases SHA-256: `9bc81e09d9105741535f8b47bbc4f737ef0c27b4dfe892d3c2d1462af3495670`
+- Embedding model: `text-embedding-3-small`; dimension: 1536.
+- k = 8; 4 headlines; 5 queries.
+- q001–q004: Precision@8 = 0.125, Recall@8 = 1.0, reciprocal rank = 1.0 each.
+- q005: Precision@8 = 0.25, Recall@8 = 1.0, reciprocal rank = 1.0.
+- Macro averages: **Precision@8 = 0.15; Recall@8 = 1.0; MRR@8 = 1.0**.
 
-### Step 2: fixed labelled corpus (not yet implemented)
+**Interpretation:** All labelled relevant items were retrieved within the first eight, and the first relevant result was ranked first for each query. Because there are only four headlines and k=8, Precision@8 is constrained by corpus size. This is a successful _engineering baseline_, not a validated estimate of real-world retrieval quality. Labels are provisional and the sample is very small. The runner evaluates direct pgvector SQL rather than calling `HeadlineRepository.get_similar_real_headlines()`.
 
-- Create `backend/tests/fixtures/retrieval_eval_cases.json` only once actual fixed records, stable headline IDs and manually labelled relevant matches exist.
-- Do not invent evaluation labels or use live development database IDs as permanent ground truth without a controlled snapshot.
-- Use fixed, versioned query embeddings for offline comparison, consistent with the stored headline embedding model and dimension.
+## Database safeguards and outstanding audit
 
-### Step 3: read-only runner (not yet implemented)
+- `backend/tests/conftest.py` requires explicit `TEST_DATABASE_URL`, validates PostgreSQL and `floridaman_test`, checks the live `current_database()` before `create_all()` or table deletion, and does not automatically `drop_all()`.
+- Backend `db_session` fixture still deletes all registered table rows before each test. Avoid parallel execution or using that fixture against evaluation/production databases.
+- FastAPI test client overrides `get_db` and patches admin `_DB_SESSION_FACTORY`; agent tool tests separately patch `db_tools.SessionLocal` and mock embeddings.
+- Audit other direct `SessionLocal`/background entry points and consider a dedicated restricted test role.
+- The evaluation runner requests read-only transactions and checks `floridaman_eval`, but a database-level read-only role remains recommended.
+- `create_all()` is not a migration-history test; evaluation DB migration history was separately verified with Alembic.
+- Never log credential-bearing DSNs or use production records as fixtures.
 
-- Proposed `backend/scripts/evaluate_retrieval.py` should use the existing `HeadlineRepository.get_similar_real_headlines(query_embedding, limit)` and its `Headline` return objects.
-- Verify the target database identity and fixed corpus before evaluation; never mutate the database.
-- Record corpus version, embedding model/dimension, k, query IDs, retrieved IDs and per-query/aggregate metrics in a JSON report.
-- `backend/scripts/smoke_retrieve.py` is the existing script convention to consult before writing the runner.
+## Verification commands
 
-## Confirmed relevant paths
+From `backend/`, using an explicit evaluation-only connection string:
+
+```bash
+EVAL_DATABASE_URL="postgresql://guns4kids@localhost:5432/floridaman_eval" \
+python scripts/evaluate_retrieval.py
+```
+
+The loader is intentionally **not idempotent** and refuses a nonempty corpus table. Do not rerun it after the successful load or regenerate the frozen embeddings.
+
+Offline tests:
+
+```bash
+python -m pytest tests/test_services/test_retrieval_evaluation.py -vv
+python -m pytest tests/test_services/test_retrieval_eval_dataset.py -vv
+python -m pytest tests/test_services/test_load_retrieval_eval_corpus.py -vv
+```
+
+Agent generator checks from project root:
+
+```bash
+python -m pytest agents/tests/test_generator_agent.py -m "not external and not openai" -vv
+```
+
+## Confirmed relevant files
 
 - `backend/app/config.py`
 - `backend/app/db/database.py`
 - `backend/app/db/repositories/headline_repository.py`
 - `backend/app/services/headline_service.py`
 - `backend/app/services/embedding_service.py`
+- `backend/app/services/retrieval_evaluation.py`
+- `backend/app/services/retrieval_eval_dataset.py`
 - `backend/tests/conftest.py`
 - `backend/tests/test_services/test_headline_service.py`
 - `backend/scripts/smoke_retrieve.py`
+- `backend/scripts/freeze_retrieval_embeddings.py`
+- `backend/scripts/load_retrieval_eval_corpus.py`
+- `backend/scripts/evaluate_retrieval.py`
+- `backend/tests/fixtures/retrieval_eval_corpus.json`
+- `backend/tests/fixtures/retrieval_eval_cases.json`
+- `backend/tests/fixtures/retrieval_eval_embeddings.json`
+- `backend/tests/fixtures/retrieval_eval_baseline_v1.json`
 - `agents/src/agents/generator_agent.py`
-- `agents/src/agents/tools/database.py`
 - `agents/tests/test_generator_agent.py`
-- `agents/tests/test_tools/test_tool_database.py`
 - `docs/developmentRoadmap.md`
 - `docs/handover/current.md`
 - `Taskfile.yml`
 
-## Verification
+## Next deliverable: Phase 4.7 retrieval quality benchmarking
 
-Run new metrics tests from `backend/` after placing the two new files:
+1. Commit the frozen embedding snapshot and the baseline report without regenerating them. Confirm repository size and any data/licensing considerations.
+2. Review and approve or revise the provisional relevance labels; changes require a new version/fingerprint and new baseline, not silent edits to v1.
+3. Expand the corpus beyond eight real headlines with stable evaluation IDs and verified sources.
+4. Add smaller cutoffs such as Precision@3, Recall@3 and MRR@3 to match generator context capacity, while retaining the v1 @8 report unchanged.
+5. Compare direct pgvector ranking against the actual `HeadlineRepository` method using the same frozen vectors and corpus.
+6. Reconcile `docs/developmentRoadmap.md` and audit strict provenance-schema consumers.
+7. Separately complete database-role/isolation review and a deliberate, budgeted live OpenAI semantic-generation smoke test.
 
-```bash
-python -m pytest tests/test_services/test_retrieval_evaluation.py -vv
-```
-
-Existing generator checks from project root:
-
-```bash
-python -m pytest agents/tests/test_generator_agent.py -m "not external and not openai" -vv
-```
-
-Database-backed tests require a process-scoped `TEST_DATABASE_URL` pointing **only** to `floridaman_test`; use the existing Taskfile command. Do not run destructive test fixtures against production.
-
-## Next action
-
-1. Place and run the two supplied Phase 4.6 metrics files in the confirmed backend structure.
-2. Reconcile `docs/developmentRoadmap.md` with completed Phases 4.3–4.5 and in-progress Phase 4.6.
-3. Establish a fixed real-headline evaluation corpus and human relevance labels; decide how IDs and query embeddings remain stable.
-4. Build a read-only, DB-identity-guarded retrieval runner and capture the first genuine baseline.
-5. Separately audit database isolation and strict provenance-schema consumers.
-6. Reserve live OpenAI semantic-generation smoke testing for a deliberate, budgeted integration run.
-
-**TLDR** Existing offline RAG generator/provenance tests are green. Phase 4.6 metrics are implemented and independently checked; the fixed evaluation corpus, database runner and real baseline results are still outstanding.
+**TLDR:** Phase 4.6 produced successful, reproducible pilot engineering baseline. Perfect pilot Recall@8/MRR@8 vs. production retrieval quality, so next steps to be: human label review, corpus expansion, application-level benchmarking.
