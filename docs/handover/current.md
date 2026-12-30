@@ -141,4 +141,4 @@ Database-backed tests require a process-scoped `TEST_DATABASE_URL` pointing **on
 5. Separately audit database isolation and strict provenance-schema consumers.
 6. Reserve live OpenAI semantic-generation smoke testing for a deliberate, budgeted integration run.
 
-**Bottom line:** Existing offline RAG generator/provenance tests are green. Phase 4.6 metrics are implemented and independently checked; the fixed evaluation corpus, database runner and real baseline results are still outstanding.
+**TLDR** Existing offline RAG generator/provenance tests are green. Phase 4.6 metrics are implemented and independently checked; the fixed evaluation corpus, database runner and real baseline results are still outstanding.

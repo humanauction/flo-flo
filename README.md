@@ -92,97 +92,126 @@ Notes:
 
 ```text
 flo-flo/
-├── .github/
-│   └── workflows/
-│       ├── python-tests.ci.yml
-│       ├── frontend-tests.ci.yml
-│       └── integration-tests.manual.yml
-├── backend/
+|
+├── agents/
+│   ├── src/
+│   │   └── agents/
+│   │       ├── tools/
+│   │       │   ├── database.py
+│   │       │   ├── generator_quality.py
+│   │       │   ├── scraper.py
+│   │       │   └── __init__.py
+│   │       ├── config.py
+│   │       ├── generator_agent.py
+│   │       ├── orchestrator.py
+│   │       ├── scraper_agent.py
+│   │       └── __init__.py
+│   ├── tests/
+│   │   ├── tests_tools/
+│   │   │   ├── test_database.py
+│   │   │   ├── test_generator_quality.py
+│   │   │   └── test_scraper.py
+│   │   ├── test_generator_agent.py
+│   │   └── test_scraper_agent.py
+│   ├── floridaman.db
 │   ├── pyproject.toml
+│   └── pytest.ini
+|
+├── backend/
 │   ├── app/
-│   │   ├── main.py
-│   │   ├── config.py
 │   │   ├── db/
+│   │   │   ├── repositories/
+│   │   │   │   ├── generation_audit_repository.py
+│   │   │   │   ├── headline_repository.py
+│   │   │   │   ├── token_usage_repository.py
+│   │   │   │   └── __init__.py
 │   │   │   ├── database.py
-│   │   │   └── repositories/
-│   │   │       ├── generation_audit_repository.py
-│   │   │       ├── headline_repository.py
-│   │   │       └── token_usage_repository.py
+│   │   │   └── __init__.py
 │   │   ├── models/
 │   │   │   ├── generation_audit.py
 │   │   │   ├── headline.py
-│   │   │   └── token_usage.py
+│   │   │   ├── token_usage.py
+│   │   │   └── __init__.py
 │   │   ├── routers/
+│   │   │   ├── admin.py
 │   │   │   ├── game.py
-│   │   │   └── admin.py
-│   │   └── services/
-|   |       ├── headline_service.py
-|   |       └── embedding_service.py
+│   │   │   └── __init__.py
+│   │   ├── services/
+│   │   │   ├── embedding_service.py
+│   │   │   ├── headline_service.py
+│   │   │   └── __init__.py
+│   │   ├── config.py
+│   │   ├── main.py
+│   │   └── __init__.py
 │   ├── migrations/
+│   │   ├── versions/
+│   │   │   └── (migration files)
 │   │   ├── env.py
-│   │   └── versions/
-│   │       ├── 18a6bfb4fa39_initial_schema.py
-│   │       ├── 9f2b4a7d1c0e_add_generation_audits.py
-|   |       └── af06c5742fe2_add_rag_v1_headline_embeddings.py
+│   │   └── script.py.mako
+│   ├── scripts/
+│   │   ├── backfill_embeddings.py
+│   │   ├── smoke_retrieve.py
+│   │   └── test_embedding.py
 │   ├── tests/
-│   │   ├── conftest.py
 │   │   ├── test_db/
 │   │   ├── test_routers/
-│   │   └── test_services/
-│   │       ├── test_headline_service.py
-│   │       └── test_embedding_service.py
+│   │   ├── test_services/
+│   │   └── conftest.py
 │   ├── alembic.ini
+│   ├── pyproject.toml
 │   ├── requirements.txt
 │   └── seed_data.py
-├── agents/
-│   ├── pyproject.toml
-│   ├── pytest.ini
-│   ├── src/
-│   │   └── agents/
-│   │       ├── __init__.py
-│   │       ├── config.py
-│   │       ├── scraper_agent.py
-│   │       ├── generator_agent.py
-│   │       ├── orchestrator.py
-│   │       └── tools/
-│   │           ├── __init__.py
-│   │           ├── scraper.py
-│   │           ├── database.py
-│   │           └── generator_quality.py
-│   ├── tools/  # compatibility namespace retained
-│   └── tests/
-│       ├── test_scraper_agent.py
-│       ├── test_generator_agent.py
-│       └── test_tools/
-│           ├── test_tool_scraper.py
-│           ├── test_tool_database.py
-│           └── test_tool_generator_quality.py
+|
+├── docs/
+│   ├── handover/
+│   │   └── current.md
+│   ├── roadmap/
+│   │   └── developmentRoadmap.md
+│   ├── gen_integration_design/
+│   ├── phaseB.md
+│   ├── ragAdr.md
+│   └── sessionHandover.md
+|
 ├── frontend/
+│   ├── public/
+│   │   └── (static assets)
 │   ├── src/
 │   │   ├── app/
-│   │   │   ├── page.tsx
-│   │   │   └── admin/
-│   │   │       └── page.tsx
+│   │   │   ├── admin/
+│   │   │   │   └── page.tsx
+│   │   │   ├── globals.css
+│   │   │   ├── layout.tsx
+│   │   │   └── page.tsx
 │   │   ├── components/
+│   │   │   ├── Game.tsx
+│   │   │   ├── GameCard.tsx
+│   │   │   ├── Header.tsx
+│   │   │   ├── ResultModal.tsx
+│   │   │   └── ScoreBoard.tsx
 │   │   ├── lib/
 │   │   │   └── api.ts
 │   │   └── types/
 │   │       └── index.ts
 │   ├── __tests__/
-│   │   ├── app/
-│   │   │   └── admin.page.test.tsx
-│   │   └── lib/
-│   │       └── api.test.ts
-│   └── package.json
+│   │   └── (test files)
+│   ├── next.config.mjs
+│   ├── package.json
+│   └── tsconfig.json
+|
 ├── scripts/
-│   └── canary_admin_job.sh
+│   ├── canary_admin_job.sh
+│   └── fileTree.sh
+|
 ├── tests/
 │   ├── test_api_integration.py
 │   └── test_e2e_headline_flow.py
-├── env.py
-├── makefile
+|
 ├── .gitignore
-└── README.md
+├── AGENTS.md
+├── README.md
+├── Taskfile.yml
+├── env.py
+└── floridaman.db
 ```
 
 ### Planned/Continuity Paths (Intentionally Retained)
@@ -268,7 +297,14 @@ Goal: robust offline-first behavior, explicit external/openai test gates, strong
 - [x] Persist provenance/audit history in DB (migration + repository/service)
 - [x] Expand context strategy beyond small recent set (ranking/filtering/windowing)
 
-### Phase 4: Polish & Production (Current)
+### Phase 4: Advanced Features (Current)
+
+- [ ] Vector DB/RAG
+- [ ] Multi-model support
+- [ ] Rate limiting
+- [ ] Caching layer
+
+### Phase 5: Polish & Production (Future)
 
 - [ ] Accounts/Stats
 - [ ] Leaderboard
@@ -278,15 +314,8 @@ Goal: robust offline-first behavior, explicit external/openai test gates, strong
 - [ ] Production deploy (frontend/backend)
 - [ ] PostgreSQL production setup
 - [ ] Env/config hardening
-
-### Phase 5: Advanced Features (Future)
-
-- [ ] Vector DB/RAG
-- [ ] Multi-model support
 - [ ] Difficulty levels
 - [ ] Daily challenge mode
-- [ ] Rate limiting
-- [ ] Caching layer
 
 ## Getting Started
 
@@ -454,6 +483,6 @@ MIT
 
 ---
 
-Status: 🚧 Phase 4
-Last Updated: April 17, 2026
-Next Milestone: Phase 4.1 accounts/stats baseline plus UX loading/error polish
+Status: Phase 4.6 metrics are implemented and independently checked; the fixed evaluation corpus, database runner and real baseline results are still outstanding.
+Last Updated: December 28, 2026
+Next Milestone: Fixed evaluation corpus, database runner and real baseline results.

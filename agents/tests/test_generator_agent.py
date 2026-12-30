@@ -821,7 +821,7 @@ def offline_generator(monkeypatch):
 
         provenance = json.loads(provenance_json)
 
-        return result, provenance
+        return result, provenance, agent
 
     return SimpleNamespace(
         run=run,
