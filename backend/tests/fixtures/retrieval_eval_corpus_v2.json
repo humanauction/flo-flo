@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "corpus_id": "flo-flo-pilot-v2-candidate",
+  "headlines": [
+    {"eval_id":"h001","text":"Florida man charged after alligator was tossed into Wendy's drive-through","source_url":"https://www.wusf.org/news/2016-02-10/fries-with-that-florida-man-accused-of-tossing-gator-at-drive-thru","is_real":true},
+    {"eval_id":"h002","text":"Florida teenager charged following filmed incident involving a baby alligator and a drink","source_url":"https://www.nbcwashington.com/news/national-international/florida-teen-charged-after-using-baby-alligator-in-drinking-stunt-caught-on-viral-video/3376694/","is_real":true},
+    {"eval_id":"h003","text":"Florida man arrested following incident involving a flamingo at Busch Gardens","source_url":"https://www.foxnews.com/us/man-arrested-after-attack-on-busch-gardens-flamingo-forces-vets-to-euthanize-bird","is_real":true},
+    {"eval_id":"h004","text":"Florida man convicted after stealing a deputy's patrol car in Key Largo","source_url":"https://www.nbcmiami.com/news/local/authorities-search-for-florida-attempted-murder-suspect-who-did-not-appear-at-trial/3868110/","is_real":true},
+    {"eval_id":"h005","text":"Orlando man arrested after taking baby swans from nests at Lake Eola","source_url":"https://www.clickorlando.com/news/local/2021/05/11/orlando-police-obtain-warrant-for-man-recorded-snatching-baby-swans-from-nest-at-lake-eola/","is_real":true},
+    {"eval_id":"h006","text":"Florida man charged with DUI after riding lawnmower collided with police cruiser","source_url":"https://www.cbsnews.com/miami/news/drunk-florida-man-crashes-lawn-mower-police-car/","is_real":true},
+    {"eval_id":"h007","text":"Florida man arrested in connection with missing animals from a college teaching zoo","source_url":"https://www.ibtimes.com/man-arrested-after-11-animals-reported-missing-zoo-several-recovered-2688098","is_real":true},
+    {"eval_id":"h008","text":"Florida man arrested after allegedly taking lawn gnomes while riding a tricycle","source_url":"https://www.youtube.com/watch?v=JLSIH3LG8jw","is_real":true},
+    {"eval_id":"h009","text":"Florida man convicted after stealing an unlocked sheriff's patrol SUV in Ocala","source_url":"https://www.yahoo.com/news/us/articles/florida-man-told-deputies-steal-234500373.html","is_real":true}
+  ]
+}

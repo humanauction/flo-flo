@@ -16,7 +16,7 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 
 from app.services.retrieval_eval_dataset import load_evaluation_dataset
-from app.services.retrieval_evaluation import evaluate_dataset
+from app.services.retrieval_eval_cutoffs import evaluate_cutoffs
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "tests" / "fixtures"
@@ -156,7 +156,10 @@ def main() -> None:
                         "relevant_eval_ids"
                     ]],
                 })
-            report = evaluate_dataset(evaluated, k=k)
+            report = evaluate_cutoffs(
+                evaluated,
+                cutoffs=(3, 8),
+            )
             report["corpus_id"] = corpus["corpus_id"]
             report["embedding_model"] = frozen["embedding_model"]
             report["embedding_dim"] = dim

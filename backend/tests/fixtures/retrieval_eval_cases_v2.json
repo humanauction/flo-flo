@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "corpus_id": "flo-flo-pilot-v2-candidate",
+  "cases": [
+    {"query_id":"q001","query":"Florida alligator incident at a fast-food drive-through","relevant_eval_ids":["h001"]},
+    {"query_id":"q002","query":"Florida incident involving an alligator and alcohol","relevant_eval_ids":["h002"]},
+    {"query_id":"q003","query":"Florida man arrested following an incident involving a bird at a theme park","relevant_eval_ids":["h003"]},
+    {"query_id":"q004","query":"Florida suspect steals a police patrol vehicle","relevant_eval_ids":["h004","h009"]},
+    {"query_id":"q005","query":"Florida alligator-related criminal charges","relevant_eval_ids":["h001","h002"]},
+    {"query_id":"q006","query":"Florida bird theft or mistreatment incident","relevant_eval_ids":["h003","h005"]},
+    {"query_id":"q007","query":"Florida man in trouble after an unusual vehicle incident involving police","relevant_eval_ids":["h004","h006","h009"]},
+    {"query_id":"q008","query":"Florida man accused of taking animals or garden ornaments","relevant_eval_ids":["h005","h007","h008"]}
+  ]
+}
